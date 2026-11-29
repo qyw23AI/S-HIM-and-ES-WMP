@@ -6,9 +6,10 @@
 最终范围为 vx ∈ [-2.0, 2.0]、vy ∈ [-1.0, 1.0] m/s。
 线速度和偏航角速度追踪权重分别为 2.0、1.0。竖直速度、横滚和俯仰角速度、机身姿态的代价权重分别为
 -1.5、-0.03、-0.2。关节加速度和关节功率的权重分别为 -5e-8、-5e-6，机身目标高度为 0.30 m，
-高度误差权重为 -0.5。足尖净空权重为 -0.01，动作变化率和动作平滑项的权重均为 0.0。绊脚、碰撞和静止指令下
-关节偏离默认姿态的权重分别为 -0.1、-0.25、-0.5。
-AMP 使用 `a1_diagonal_multispeed` 多速度对角步态动捕，`joint24` 只输入关节角和关节速度。
+高度误差权重为 -1.0。足尖净空权重为 -0.05，动作变化率和动作平滑项的权重均为 0.0。对齐原版 HIMLoco 关闭绊脚与
+大小腿碰撞惩罚（`stumble=0.0, collision=0.0`，保留机身触地终止兜底），静止指令下关节偏离默认姿态权重为 -0.5。
+AMP 使用基于 Unitree A1 解析逆运动学合成的全向对称对角小跑库 `a1_procedural_omni`（覆盖前/后/横移/转向/弧线，
+标准站高 0.30 m、抬脚净空 9.5~11 cm、零滑步），`joint24` 只输入关节角和关节速度。
 模仿奖励系数为 1.0，`task_lerp=0.0` 时将模仿奖励加到任务奖励上。判别器隐藏层宽度为 [512, 256]，
 学习率为 3e-5，每轮更新两次，权重衰减为 1e-4，输出头正则系数为 0.05，软目标尺度为 0.8。
 
@@ -42,12 +43,12 @@ class HIMLocoA1AmpRoughCmdCurCfg(SHIMBaseCfg):
             orientation = -0.2
             dof_acc = -5e-8
             joint_power = -5e-6
-            base_height = -0.5
-            foot_clearance = -0.01
+            base_height = -1.0
+            foot_clearance = -0.05
             action_rate = 0.0
             smoothness = 0.0
-            stumble = -0.1
-            collision = -0.25
+            stumble = 0.0
+            collision = 0.0
             stand_still = -0.5
 
 
@@ -66,7 +67,7 @@ class HIMLocoA1AmpRoughCmdCurCfgPPO(SHIMBaseCfgPPO):
 
     class amp(SHIMBaseCfgPPO.amp):
         enabled = True
-        motion_set = "a1_diagonal_multispeed"
+        motion_set = "a1_procedural_omni"
         obs_mode = "joint24"
         reward_coef = 1.0
         task_lerp = 0.0
@@ -78,8 +79,8 @@ class HIMLocoA1AmpRoughCmdCurCfgPPO(SHIMBaseCfgPPO):
         target_scale = 0.8
         grad_pen_mix = True
         obs_noise_std = 0.02
-        mirror_symmetry = True
-        bidirectional = True
+        mirror_symmetry = False
+        bidirectional = False
 
     class runner(SHIMBaseCfgPPO.runner):
         diagnostics_interval = 10

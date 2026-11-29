@@ -124,18 +124,18 @@ for task in list_tasks():
         self.assertEqual(class_to_dict(cfg.rewards.scales), dict(
             class_to_dict(SHIMBaseCfg().rewards.scales),
             tracking_lin_vel=2.0, tracking_ang_vel=1.0, lin_vel_z=-1.5, ang_vel_xy=-0.03,
-            orientation=-0.2, dof_acc=-5e-8, joint_power=-5e-6, base_height=-0.5,
-            foot_clearance=-0.01, action_rate=0.0, smoothness=0.0, stumble=-0.1, collision=-0.25, stand_still=-0.5,
+            orientation=-0.2, dof_acc=-5e-8, joint_power=-5e-6, base_height=-1.0,
+            foot_clearance=-0.05, action_rate=0.0, smoothness=0.0, stumble=0.0, collision=0.0, stand_still=-0.5,
         ))
         self.assertEqual(class_to_dict(cfg), class_to_dict(spike))
         self.assertEqual(class_to_dict(cfg), class_to_dict(ann))
         self.assertEqual(spike_train, dict(train, policy=dict(train["policy"], actor_readout_mode="spike")))
         base_train = class_to_dict(SHIMBaseCfgPPO())
         self.assertEqual(train["amp"], dict(
-            base_train["amp"], enabled=True, motion_set="a1_diagonal_multispeed", obs_mode="joint24",
+            base_train["amp"], enabled=True, motion_set="a1_procedural_omni", obs_mode="joint24",
             reward_coef=1.0, task_lerp=0.0, discr_widths=[512, 256], discr_lr=3e-5, discr_updates=2,
             discr_weight_decay=1e-4, logit_reg=0.05, target_scale=0.8, grad_pen_mix=True,
-            obs_noise_std=0.02, mirror_symmetry=True, bidirectional=True,
+            obs_noise_std=0.02, mirror_symmetry=False, bidirectional=False,
         ))
         shared_algorithm = dict(
             learning_rate=8e-4, aux_learning_rate=3e-4, desired_kl=0.045, max_lr=8e-4,

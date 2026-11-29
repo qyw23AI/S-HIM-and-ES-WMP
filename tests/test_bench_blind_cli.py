@@ -39,12 +39,12 @@ class BenchBlindCLITest(unittest.TestCase):
                 self.assertTrue(args.amp)
                 self.assertEqual((args.amp_motion_set, args.amp_obs_mode, args.amp_reward_coef, args.amp_task_lerp,
                                   args.amp_discr_lr, args.amp_discr_updates),
-                                 ("a1_diagonal_multispeed", "joint24", 1.0, 0.0, 3e-5, 2))
+                                 ("a1_procedural_omni", "joint24", 1.0, 0.0, 3e-5, 2))
                 self.assertEqual((args.amp_discr_widths, args.amp_discr_weight_decay, args.amp_logit_reg),
                                  ([512, 256], 1e-4, 0.05))
                 self.assertEqual((args.amp_target_scale, args.amp_grad_pen_mix, args.amp_obs_noise_std,
                                   args.amp_mirror_symmetry, args.amp_bidirectional),
-                                 (0.8, True, 0.02, True, True))
+                                 (0.8, True, 0.02, False, False))
                 if method == "s-him":
                     self.assertEqual((args.actor_norm, args.actor_surrogate, args.actor_threshold,
                                       args.ticks, args.actor_widths), ("none", "rect", 0.5, 8, [256, 128]))
@@ -84,7 +84,7 @@ class BenchBlindCLITest(unittest.TestCase):
     def test_diagonal_amp_motion_presets(self):
         defaults = self.parse_max_lr("6e-4")
         self.assertEqual((defaults.amp_motion_set, defaults.amp_obs_mode), ("a1_diagonal", "wmp30"))
-        for preset in ("a1_diagonal_turn", "a1_diagonal_omni", "a1_diagonal_multispeed"):
+        for preset in ("a1_diagonal_turn", "a1_diagonal_omni", "a1_diagonal_multispeed", "a1_procedural_omni"):
             with self.subTest(preset=preset):
                 args = self.parse_max_lr("6e-4", "--amp-motion-set", preset, "--amp-obs-mode", "full43")
                 self.assertEqual((args.amp_motion_set, args.amp_obs_mode), (preset, "full43"))

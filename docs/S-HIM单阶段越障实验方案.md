@@ -58,8 +58,8 @@
 | :--- | :--- | :--- |
 | 地形课程 | `--terrain rough`（原版 `A1RoughCfg` 五类复杂障碍） | `terrain_proportions=[0.1, 0.2, 0.3, 0.3, 0.1]`（平缓斜坡/粗糙斜坡/上楼梯/下楼梯/离散障碍），`num_rows=10 (level 0..9)`，`num_cols=20`，`max_init_terrain_level=5` |
 | 渐进速度课程 | `init=0.2, max_x=2.0, max_y=1.0, step=0.2, threshold=0.70, stratify=True` | 初始 `lin_vel_x/y = [-0.2, 0.2]`；模 5 跨 20 列均匀分层抽样；每满一个完整回合窗口（`1000` 步），高低速组追踪奖励均 `> 70%` 满分即对称步进 `±0.2` |
-| 奖励权重 | `SHIMA1RoughCmdCurCfg` | `base_height_target=0.30, tracking_lin_vel=2.0, tracking_ang_vel=1.0, lin_vel_z=-1.5, ang_vel_xy=-0.03, orientation=-0.2, base_height=-0.5, foot_clearance=-0.01, stumble=-0.1, collision=-0.25, stand_still=-0.5, dof_acc=-5e-8, joint_power=-5e-6` |
-| AMP 配置 | `a1_diagonal_multispeed + joint24 + coef=1.0` | 9 条全速域纯对角动捕，`discr_widths=[512, 256], discr_lr=3e-5, discr_updates=2, wd=1e-4, logit_reg=0.05, target_scale=0.8, grad_pen_mix=True, obs_noise_std=0.02, mirror_symmetry=True, bidirectional=True` |
+| 奖励权重 | `SHIMA1RoughCmdCurCfg` | `base_height_target=0.30, tracking_lin_vel=2.0, tracking_ang_vel=1.0, lin_vel_z=-1.5, ang_vel_xy=-0.03, orientation=-0.2, base_height=-1.0, foot_clearance=-0.05, stumble=0.0, collision=0.0, stand_still=-0.5, dof_acc=-5e-8, joint_power=-5e-6` |
+| AMP 配置 | `a1_procedural_omni + joint24 + coef=1.0` | Unitree A1 解析闭式 IK 合成 11 条全向对称对角小跑（前/后/横移/转向/弧线，站高 `0.30 m`、抬脚 `9.5~11 cm`、零滑步），`discr_widths=[512, 256], discr_lr=3e-5, discr_updates=2, wd=1e-4, logit_reg=0.05, target_scale=0.8, grad_pen_mix=True, obs_noise_std=0.02` |
 | 优化与校准 | `lr=8e-4, desired_kl=0.045, entropy=0.003` | `GRSN (width=64, layers=2, history=6, threshold=0.70, target_mode="himloco", CaRe-BN) + LIFActor (NLIF, actor_norm=none, Rect, threshold=0.5, ticks=8, widths=256 128, intra_feedback=False)`，每 250 轮保存检查点 |
 
 ---

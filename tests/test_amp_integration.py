@@ -17,10 +17,12 @@ from graduation.rl.amp import (
     AmpReplayBuffer,
     RunningMomentNormalizer,
     a1_foot_positions_base,
+    a1_inverse_kinematics_base,
     amp_obs_dim,
     attach_amp_terminal_hook,
     extract_him_amp_observations,
     resolve_amp_motion_files,
+    synthesize_a1_procedural_omni,
 )
 
 
@@ -152,6 +154,35 @@ class AmpAndFeedbackTests(unittest.TestCase):
         self.assertEqual(state.shape, (16, 24))
         self.assertEqual(successor.shape, state.shape)
         self.assertGreater(float((successor - state).abs().max()), 0.0)
+
+    def test_procedural_omni_motions_have_exact_ik_upright_clearance_and_diagonal_symmetry(self):
+        clips = synthesize_a1_procedural_omni()
+        self.assertEqual(len(clips), 11)
+        for name, dt, weight, frames in clips:
+            self.assertAlmostEqual(dt, 0.02, places=6)
+            self.assertGreater(weight, 0.0)
+            self.assertEqual(frames.shape[1], 49)
+            self.assertTrue(torch.isfinite(torch.from_numpy(frames)).all())
+            self.assertAlmostEqual(float(frames[:, 2].mean()), 0.30, places=4)
+            fk = a1_foot_positions_base(torch.from_numpy(frames[:, 7:19]))
+            torch.testing.assert_close(fk, torch.from_numpy(frames[:, 19:31]), atol=1e-5, rtol=0)
+            re_q = a1_inverse_kinematics_base(frames[:, 19:31])
+            torch.testing.assert_close(torch.from_numpy(re_q), torch.from_numpy(frames[:, 7:19]), atol=1e-5, rtol=0)
+            fz = frames[:, (21, 24, 27, 30)]
+            self.assertGreater(float((fz.max(axis=0) - fz.min(axis=0)).min()), 0.09)
+            corr = torch.corrcoef(torch.from_numpy(frames[:, (8, 11, 14, 17)]).T)
+            self.assertGreater(float(corr[0, 3]), 0.70)
+            self.assertGreater(float(corr[1, 2]), 0.70)
+            if name.startswith(("forward", "backward", "arc")):
+                self.assertLess(float(corr[0, 1]), -0.70)
+
+        files, order = resolve_amp_motion_files("a1_procedural_omni")
+        self.assertEqual(order, "fl_fr_rl_rr")
+        dataset = AmpMotionDataset(files, preload_transitions=64, leg_order=order, obs_mode="joint24", seed=0)
+        self.assertEqual(len(dataset.trajectories), 11)
+        state, successor = next(iter(dataset.sample_minibatches(1, 16)))
+        self.assertEqual(state.shape, (16, 24))
+        self.assertEqual(successor.shape, (16, 24))
 
     def test_diagonal_omni_observation_layouts_match_policy_channels(self):
         files, order = resolve_amp_motion_files("a1_diagonal_omni")
