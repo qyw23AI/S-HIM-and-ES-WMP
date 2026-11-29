@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Store a local WMP teacher and the tensors needed to verify exact inference."""
+"""Export a verified, lightweight WMP DreamerV3 teacher snapshot from a raw WMP training checkpoint."""
 import argparse
 from pathlib import Path
 import sys

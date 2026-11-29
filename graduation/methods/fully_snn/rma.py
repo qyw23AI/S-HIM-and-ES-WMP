@@ -1,4 +1,8 @@
-"""Isaac Lab adapter for the author's FullySNN A1 RMA actor."""
+"""Two-stage Rapid Motor Adaptation (RMA) spiking baseline adapter (`FullySNNforLeggedRobots`).
+
+--- [教学导读] ---
+两阶段脉冲盲走对照基线（`--method fully-snn`）：包含特权环境因子编码器 `env_factor_encoder`、本体历史适应模块 `adaptation_module` 与高斯群体编码 `PopSpikeActor`，支持 `--rma-phase {joint,policy,adaptation}` 分阶段或联合训练。
+"""
 
 import importlib.util
 
@@ -6,10 +10,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from graduation.paths import FULLY_SNN
-
-SOURCE = (FULLY_SNN
-          / "RMA/quadruped-robot-master/rl-robotics/rsl_rl/rsl_rl/modules/actor_critic.py")
+from graduation.paths import FULLY_SNN_RMA_SOURCE as SOURCE
 
 
 def build_rma(obs_dim, critic_dim, history_dim, actions, device):

@@ -1,4 +1,12 @@
-"""ES-Parkour IF ResNet and configurable spiking student variants."""
+"""Event-driven Integrate-and-Fire ResNet student (`ESStudent`) adapted from ES-Parkour.
+
+Provides configurable normalization (`"batch"`, `"tdbn"`, `"care"`), residual addition modes
+(`"add"` vs `"sew-add"`), and exact per-layer binary-spike eligibility reporting for `SynapticMeter`.
+
+--- [教学导读] ---
+作为 `ES-WMP` 论文核心视觉脉冲基线（Reactive / GRU-fused Event-Spiking Parkour）：
+与 `ES-WMP` 的本质区别在于 `ES-Parkour` 只蒸馏动作而不构建预测型脉冲世界模型潜空间，因此在长时遮挡与 `Stop-and-Go` 急停静默下缺乏世界状态动力学保持能力。
+"""
 
 import torch
 from torch import nn

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Evaluate one blind S-HIM checkpoint on two flights of five stairs."""
+"""Single-height two-flight staircase evaluation and synaptic energy metering for blind locomotion policies.
+
+--- [教学导读] ---
+针对单一指定台阶高度（如 `--step-height 0.12`）快速测试检查点并支持 `--energy` 统计 CaRe-BN 折叠后的单步突触能耗（pJ/步）。
+"""
 
 import argparse
 import json

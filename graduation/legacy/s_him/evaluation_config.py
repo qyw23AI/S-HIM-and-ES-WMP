@@ -1,4 +1,4 @@
-"""Fixed-command A1 layouts for the evaluation panel."""
+"""Noise-free, domain-randomization-disabled Unitree A1 configuration for deterministic stair/panel evaluation."""
 
 from ..base.s_him_base_config import SHIMBaseCfg
 

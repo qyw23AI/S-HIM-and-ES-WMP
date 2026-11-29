@@ -1,4 +1,4 @@
-"""Record frozen teacher actions, features, and event frames."""
+"""Diagnostic rollout recorder for frozen WMP teacher actions, RSSM latents, and synchronized events."""
 
 from contextlib import nullcontext
 

@@ -6,9 +6,10 @@ from types import SimpleNamespace
 
 import torch
 
-from graduation.paths import AMP_A1_MOTIONS, AMP_FOR_HARDWARE, WMP_A1_MOTIONS
+from graduation.paths import A1_DIAGONAL_MOTIONS, AMP_A1_MOTIONS, AMP_FOR_HARDWARE
 from graduation.methods.s_him.export import check_and_export
-from graduation.methods.s_him.policy import SHIM
+from graduation.evaluation.energy import SynapticMeter
+from graduation.methods.s_him.policy import SHIM, shim_spike_inputs
 from graduation.rl.amp import (
     AMP_OBS_DIM,
     AmpDiscriminator,
@@ -84,8 +85,8 @@ class AmpAndFeedbackTests(unittest.TestCase):
                 torch.testing.assert_close(core._amp_terminal_obs, expected, atol=0, rtol=0)
 
     def test_diagonal_motion_presets(self):
-        forward = [WMP_A1_MOTIONS / name for name in ("trot1.txt", "trot2.txt")]
-        self.assertEqual(resolve_amp_motion_files(), (forward, "fl_fr_rl_rr"))
+        forward = [A1_DIAGONAL_MOTIONS / name for name in ("trot1.txt", "trot2.txt")]
+        self.assertEqual(resolve_amp_motion_files(), (forward, "fr_fl_rr_rl"))
         turns = [
             AMP_FOR_HARDWARE / "datasets/mocap_motions" / name
             for name in ("leftturn0.txt", "rightturn0.txt")
@@ -99,23 +100,65 @@ class AmpAndFeedbackTests(unittest.TestCase):
                 self.assertEqual(files, expected)
                 dataset = AmpMotionDataset(files, preload_transitions=0, leg_order=order)
                 mean_feet = torch.cat(dataset.trajectories)[:, [13, 16]].mean(dim=0)
-                self.assertGreater(float(mean_feet[0]), 0.05)
+                self.assertGreater(float(mean_feet[0]), 0.10)
                 self.assertLess(float(mean_feet[1]), -0.05)
                 for path, obs in zip(files, dataset.trajectories):
                     with self.subTest(clip=path.name):
                         error = a1_foot_positions_base(obs[:, :12]) - obs[:, 12:24]
                         self.assertLess(float(error.abs().mean()), 1e-2)
                         if preset == "a1_diagonal":
+                            hips = obs[:, [0, 3, 6, 9]].mean(dim=0)
+                            self.assertGreater(float(hips[0]), 0.05)
+                            self.assertLess(float(hips[1]), -0.05)
+                            self.assertGreater(float(hips[2]), 0.05)
+                            self.assertLess(float(hips[3]), -0.05)
                             self.assertLess(float(obs[:, 26].std()), 0.08)
-                            correlation = torch.corrcoef(obs[:, [14, 23]].T)
-                            self.assertGreater(float(correlation[0, 1]), 0.85)
+                            foot_z_corr = torch.corrcoef(obs[:, [14, 23]].T)
+                            thigh_corr = torch.corrcoef(obs[:, [1, 10]].T)
+                            self.assertGreater(float(foot_z_corr[0, 1]), 0.80)
+                            self.assertGreater(float(thigh_corr[0, 1]), 0.90)
+
+    def test_multispeed_diagonal_motions_preserve_pure_diagonal_symmetry_and_bidirectionality(self):
+        files, order = resolve_amp_motion_files("a1_diagonal_multispeed")
+        self.assertEqual(len(files), 5)
+        dataset = AmpMotionDataset(
+            files, preload_transitions=256, leg_order=order, obs_mode="wmp30",
+            seed=0, mirror_symmetry=True, bidirectional=True,
+        )
+        self.assertEqual(len(dataset.trajectories), 20)
+        self.assertTrue(all(torch.isfinite(clip).all() for clip in dataset.trajectories))
+        for clip in dataset.trajectories:
+            corr = torch.corrcoef(clip[:, [1, 4, 7, 10]].T)
+            self.assertGreater(float(corr[0, 3]), 0.60)
+            self.assertGreater(float(corr[1, 2]), 0.60)
+            self.assertLess(float(corr[0, 1]), -0.75)
+            self.assertLess(float(corr[2, 3]), -0.75)
+
+        weights = torch.tensor(dataset.weights, dtype=torch.float32)
+        traj_means = torch.stack([clip.mean(dim=0) for clip in dataset.trajectories])
+        weighted_mean = (weights.unsqueeze(1) * traj_means).sum(dim=0)
+        torch.testing.assert_close(weighted_mean[0], -weighted_mean[3], atol=1e-6, rtol=0)
+        torch.testing.assert_close(weighted_mean[6], -weighted_mean[9], atol=1e-6, rtol=0)
+        torch.testing.assert_close(weighted_mean[1], weighted_mean[4], atol=1e-6, rtol=0)
+        torch.testing.assert_close(weighted_mean[7], weighted_mean[10], atol=1e-6, rtol=0)
+        self.assertAlmostEqual(float(weighted_mean[13]), 0.0, places=6)
+        self.assertAlmostEqual(float(weighted_mean[17]), 0.0, places=6)
+
+        joint_dataset = AmpMotionDataset(
+            files, preload_transitions=32, leg_order=order, obs_mode="joint24",
+            seed=0, mirror_symmetry=True, bidirectional=True,
+        )
+        state, successor = next(iter(joint_dataset.sample_minibatches(1, 16)))
+        self.assertEqual(state.shape, (16, 24))
+        self.assertEqual(successor.shape, state.shape)
+        self.assertGreater(float((successor - state).abs().max()), 0.0)
 
     def test_diagonal_omni_observation_layouts_match_policy_channels(self):
         files, order = resolve_amp_motion_files("a1_diagonal_omni")
         self.assertEqual(order, "auto")
         self.assertEqual(files, [
-            WMP_A1_MOTIONS / "trot1.txt",
-            WMP_A1_MOTIONS / "trot2.txt",
+            A1_DIAGONAL_MOTIONS / "trot1.txt",
+            A1_DIAGONAL_MOTIONS / "trot2.txt",
             AMP_FOR_HARDWARE / "datasets/mocap_motions/leftturn0.txt",
             AMP_FOR_HARDWARE / "datasets/mocap_motions/rightturn0.txt",
             AMP_A1_MOTIONS / "trot_reverse0.txt",
@@ -136,10 +179,14 @@ class AmpAndFeedbackTests(unittest.TestCase):
                         frames = torch.tensor(json.loads(path.read_text())["Frames"], dtype=torch.float32)
                         q, qd = frames[:, 7:19], frames[:, 37:49]
                         foot_ref = frames[:, 19:31]
-                        if path.name in ("leftturn0.txt", "rightturn0.txt"):
+                        if path.name == "trot_reverse0.txt":
+                            # Canonical [FL, FR, RL, RR] file converted to URDF [FR, FL, RR, RL] for _DummyCore.
+                            q, qd = q[:, swap_legs], qd[:, swap_legs]
+                        elif path.name in ("leftturn0.txt", "rightturn0.txt"):
                             foot_ref = foot_ref[:, swap_legs]
                         else:
-                            q, qd = q[:, swap_legs], qd[:, swap_legs]
+                            # A1_DIAGONAL_MOTIONS stores joints in [FR, FL, RR, RL] with unpermuted foot_pos.
+                            foot_ref = a1_foot_positions_base(q[:, swap_legs])
                         core = _DummyCore(q, qd, frames[:, 31:34], frames[:, 34:37], frames[:, 2])
                         policy = extract_him_amp_observations(core, obs_mode=mode)
                         self.assertEqual(expert.shape, (len(frames), dim))
@@ -191,6 +238,63 @@ class AmpAndFeedbackTests(unittest.TestCase):
         task_ones = torch.full((32,), 0.05)
         comb_l, style_l, _ = disc_lerp.predict_reward(exp_batches[0][0], exp_batches[0][1], task_ones, normalizer=norm)
         self.assertTrue(torch.allclose(comb_l, 0.7 * (style_l * 0.02) + 0.3 * task_ones, atol=1e-6))
+
+    def test_discriminator_logit_penalty_changes_the_head_gradient(self):
+        torch.manual_seed(0)
+        baseline = AmpDiscriminator(obs_dim=24, hidden_dims=(8,))
+        regularized = AmpDiscriminator(obs_dim=24, hidden_dims=(8,), logit_reg=0.05)
+        regularized.load_state_dict(baseline.state_dict())
+        expert = [(torch.randn(8, 24), torch.randn(8, 24))]
+        policy = [(torch.randn(8, 24), torch.randn(8, 24))]
+        expected_penalty = 0.05 * baseline.head.weight.detach().square().sum()
+        optimizer = torch.optim.Adam(baseline.parameters(), lr=0.0)
+        baseline_metrics = baseline.update_from_batches(policy, expert, optimizer, max_grad_norm=100.0)
+        optimizer = torch.optim.Adam(regularized.parameters(), lr=0.0, weight_decay=1e-4)
+        metrics = regularized.update_from_batches(policy, expert, optimizer, max_grad_norm=100.0)
+        self.assertNotIn("amp_logit_pen", baseline_metrics)
+        self.assertAlmostEqual(metrics["amp_logit_pen"], float(expected_penalty))
+        torch.testing.assert_close(
+            regularized.head.weight.grad - baseline.head.weight.grad, 0.1 * baseline.head.weight.detach(),
+        )
+
+        anti_sat = AmpDiscriminator(
+            obs_dim=24, hidden_dims=(16,), logit_reg=0.05,
+            target_scale=0.8, grad_pen_mix=True, obs_noise_std=0.02,
+        )
+        anti_opt = torch.optim.Adam(anti_sat.parameters(), lr=1e-3, weight_decay=1e-4)
+        for _ in range(25):
+            sat_metrics = anti_sat.update_from_batches(policy, expert, anti_opt)
+        self.assertGreater(sat_metrics["amp_policy_d"], -0.95)
+        self.assertLess(sat_metrics["amp_expert_d"], 0.95)
+
+    def test_lif_intra_feedback_trains_meters_and_exports(self):
+        torch.manual_seed(0)
+        options = dict(actor_widths=(16, 8), population=4, ticks=5, actor_threshold=0.5, actor_readout_mode="nlif")
+        baseline = SHIM(45, 238, 12, **options).eval()
+        model = SHIM(45, 238, 12, actor_intra_feedback=True, **options).eval()
+        with torch.no_grad():
+            baseline.actor.layers[0].bias.fill_(0.75)
+            baseline.actor.layers[1].bias.fill_(0.75)
+        missing, unexpected = model.load_state_dict(baseline.state_dict(), strict=False)
+        self.assertEqual(set(missing), {"actor.recurrent.0.weight", "actor.recurrent.1.weight"})
+        self.assertEqual(unexpected, [])
+        obs = torch.randn(16, 5 * 45)
+        torch.testing.assert_close(model(obs), baseline(obs), atol=0, rtol=0)
+
+        with SynapticMeter(model, shim_spike_inputs(model)) as meter:
+            model(obs).square().mean().backward()
+        self.assertGreater(float(model.actor.recurrent[0].weight.grad.norm()), 0.0)
+        for index in range(2):
+            row = meter.rows[f"actor.recurrent.{index}"]
+            self.assertEqual(row["calls"], model.actor.ticks - 1)
+            self.assertEqual(row["mac"], 0)
+            self.assertGreater(row["ac"], 0)
+
+        torch.optim.SGD(model.actor.recurrent.parameters(), lr=0.1).step()
+        with tempfile.TemporaryDirectory() as tmp:
+            metrics = check_and_export(model, obs, Path(tmp) / "policy.pt")
+        self.assertEqual(metrics["deployment"], "fused")
+        self.assertLessEqual(metrics["fusion_max_error"], 1e-5)
 
     def test_popsan_intra_feedback_parity_grad_and_export(self):
         torch.manual_seed(0)

@@ -1,4 +1,11 @@
-"""Observation slices shared by the visual experiments."""
+"""Proprioceptive slice extraction and WMP-to-HIM frame re-scaling adapters for visual benchmarks.
+
+--- [教学导读] ---
+注意 WMP 与 HIMLoco 虽然都控制 Unitree A1，但 45D 本体观测的通道顺序与缩放系数不同：
+- WMP 顺序：`[角速度×0.25 (3), 重力投影 (3), 速度指令×(1,1,0.25) (3), 关节角差 (12), 关节角速度×0.05 (12), 上一动作 (12)]`；
+- HIMLoco 顺序：`[速度指令×(2,2,0.25) (3), 角速度×0.25 (3), 重力投影 (3), 关节角差 (12), 关节角速度×0.05 (12), 上一动作 (12)]`！
+`ShimObservation` 精确完成通道换位与默认站立角零点校准，保证盲走策略放到视觉赛道评测时观测帧 100% 物理对齐。
+"""
 
 
 def body_observation(env, observation):

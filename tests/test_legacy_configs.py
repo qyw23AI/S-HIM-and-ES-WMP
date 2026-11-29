@@ -62,7 +62,7 @@ for task in list_tasks():
         expected = class_to_dict(upstream.A1RoughCfg())
         actual = class_to_dict(SHIMBaseCfg())
         for name in ("progressive_curriculum", "curriculum_init_x", "curriculum_init_y",
-                     "curriculum_step", "curriculum_threshold"):
+                     "curriculum_step", "curriculum_threshold", "curriculum_stratify"):
             del actual["commands"][name]
         self.assertEqual(actual, expected)
         original_train = class_to_dict(upstream.A1RoughCfgPPO())
@@ -114,25 +114,28 @@ for task in list_tasks():
         spike, spike_train = load_config("s_him_a1_spike_rough_cmdcur")
         ann, ann_train = load_config("himloco_a1_amp_rough_cmdcur")
         self.assertEqual(class_to_dict(cfg.terrain), class_to_dict(SHIMBaseCfg().terrain))
-        self.assertTrue(cfg.commands.progressive_curriculum)
+        self.assertTrue(cfg.commands.progressive_curriculum and cfg.commands.curriculum_stratify)
         self.assertEqual((cfg.commands.curriculum_init_x, cfg.commands.curriculum_init_y), (0.2, 0.2))
         self.assertEqual(cfg.commands.ranges.lin_vel_x, [-2.0, 2.0])
         self.assertEqual(cfg.commands.ranges.lin_vel_y, [-1.0, 1.0])
         self.assertEqual((cfg.commands.curriculum_step, cfg.commands.curriculum_threshold), (0.2, 0.70))
         self.assertEqual(cfg.rewards.base_height_target, 0.30)
+        self.assertEqual(cfg.rewards.clearance_height_target, SHIMBaseCfg().rewards.clearance_height_target)
         self.assertEqual(class_to_dict(cfg.rewards.scales), dict(
             class_to_dict(SHIMBaseCfg().rewards.scales),
-            tracking_lin_vel=3.0, tracking_ang_vel=1.2, lin_vel_z=-0.5, ang_vel_xy=-0.03,
-            orientation=-0.1, dof_acc=-5e-8, joint_power=-5e-6, base_height=-0.5,
-            foot_clearance=0.0, action_rate=0.0, smoothness=0.0, stumble=-0.1, collision=-0.25, stand_still=-0.5,
+            tracking_lin_vel=2.0, tracking_ang_vel=1.0, lin_vel_z=-1.5, ang_vel_xy=-0.03,
+            orientation=-0.2, dof_acc=-5e-8, joint_power=-5e-6, base_height=-0.5,
+            foot_clearance=-0.01, action_rate=0.0, smoothness=0.0, stumble=-0.1, collision=-0.25, stand_still=-0.5,
         ))
         self.assertEqual(class_to_dict(cfg), class_to_dict(spike))
         self.assertEqual(class_to_dict(cfg), class_to_dict(ann))
         self.assertEqual(spike_train, dict(train, policy=dict(train["policy"], actor_readout_mode="spike")))
         base_train = class_to_dict(SHIMBaseCfgPPO())
         self.assertEqual(train["amp"], dict(
-            base_train["amp"], enabled=True, motion_set="a1_diagonal", obs_mode="joint24",
-            reward_coef=0.6, task_lerp=0.0, discr_lr=5e-5, discr_updates=2,
+            base_train["amp"], enabled=True, motion_set="a1_diagonal_multispeed", obs_mode="joint24",
+            reward_coef=1.0, task_lerp=0.0, discr_widths=[512, 256], discr_lr=3e-5, discr_updates=2,
+            discr_weight_decay=1e-4, logit_reg=0.05, target_scale=0.8, grad_pen_mix=True,
+            obs_noise_std=0.02, mirror_symmetry=True, bidirectional=True,
         ))
         shared_algorithm = dict(
             learning_rate=8e-4, aux_learning_rate=3e-4, desired_kl=0.045, max_lr=8e-4,

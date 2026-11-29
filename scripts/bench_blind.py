@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Run shared-terrain A1 PPO, HIMLoco, FullySNN RMA, and S-HIM training or short evaluation."""
+"""CLI entry point for Unitree A1 blind rough-terrain training and evaluation (`s-him`, `himloco`, `fully-snn`, `ppo-mlp`).
+
+--- [教学导读：常用实验命令速查】 ---
+1. 快速冒烟验证（8 环境 × 2 轮，确认环境正常）：
+   `python scripts/bench_blind.py s-him --task s_him_a1_rough_cmdcur --num-envs 8 --steps 12 --iterations 2 --headless --out runs/smoke_shim`
+2. 正式 5000 轮单阶段长训（推荐直接用 `scripts/run_shim_exp.sh L1` 启动）：
+   `python scripts/bench_blind.py s-him --task s_him_a1_rough_cmdcur --num-envs 4096 --steps 100 --iterations 5000 --seed 1 --headless --out runs/L1_seed1`
+"""
 import argparse
 from pathlib import Path
 import sys
@@ -37,6 +44,8 @@ def parse_args(argv=None):
                         help="Increase in velocity half-range per promotion (m/s)")
     parser.add_argument("--cmd-curriculum-threshold", type=float,
                         help="Tracking reward fraction that each sampled group must exceed for promotion")
+    parser.add_argument("--cmd-curriculum-stratify", action=argparse.BooleanOptionalAction,
+                        help="Spread high-speed environments across terrain columns")
     parser.add_argument("--normalization", choices=("care", "tdbn", "none"))
     parser.add_argument("--swap-weight", type=float)
     parser.add_argument("--history", type=int, choices=range(1, 7))
@@ -50,8 +59,8 @@ def parse_args(argv=None):
                         help="Initial Gaussian receptive field width for PopEncoder")
     parser.add_argument("--freeze-encoder", action="store_true",
                         help="Freeze PopEncoder mean and std parameters inside PopSANActor")
-    parser.add_argument("--actor-intra-feedback", action="store_true",
-                        help="Enable ILC-SAN per-joint output population intra-step feedback inside PopSANActor")
+    parser.add_argument("--actor-intra-feedback", action=argparse.BooleanOptionalAction,
+                        help="Enable feedback between consecutive ticks in a LIF or PopSAN actor")
     parser.add_argument("--actor-weight-decay", type=float,
                         help="Optional decoupled weight decay on S-HIM actor parameters")
     parser.add_argument("--ticks", type=int, help="SNN actor simulation ticks per control step")
@@ -108,8 +117,8 @@ def parse_args(argv=None):
     parser.add_argument("--amp", action=argparse.BooleanOptionalAction,
                         help="Enable training-time Adversarial Motion Priors (AMP) style reward")
     parser.add_argument("--amp-motion-set",
-                        choices=("a1_diagonal", "a1_diagonal_turn", "a1_diagonal_omni", "upstream_trot", "upstream",
-                                 "a1_trot", "a1_trot_fwd", "a1_locomotion"),
+                        choices=("a1_diagonal", "a1_diagonal_turn", "a1_diagonal_omni", "a1_diagonal_multispeed",
+                                 "upstream_trot", "upstream", "a1_trot", "a1_trot_fwd", "a1_locomotion"),
                         help="Preset local third_party A1 mocap subset when --amp-motions is omitted")
     parser.add_argument("--amp-obs-mode", choices=("wmp30", "joint24", "full43"), default="wmp30",
                         help="Observation layout for policy and expert AMP transitions")
@@ -120,6 +129,17 @@ def parse_args(argv=None):
     parser.add_argument("--amp-task-lerp", type=float,
                         help="0 gives additive task + style; in (0, 1] interpolates (1-lerp)*style + lerp*task")
     parser.add_argument("--amp-discr-lr", type=float, help="AMP discriminator Adam LR")
+    parser.add_argument("--amp-discr-weight-decay", type=float, help="AMP discriminator Adam weight decay")
+    parser.add_argument("--amp-logit-reg", type=float, help="Squared L2 penalty coefficient on AMP logit weights")
+    parser.add_argument("--amp-target-scale", type=float, help="LSGAN target magnitude (e.g. 0.8 avoids -1.0 clamp)")
+    parser.add_argument("--amp-grad-pen-mix", action=argparse.BooleanOptionalAction,
+                        help="Evaluate AMP gradient penalty on convex interpolations of expert and policy states")
+    parser.add_argument("--amp-obs-noise-std", type=float,
+                        help="Gaussian instance noise std applied to normalized AMP discriminator inputs")
+    parser.add_argument("--amp-mirror-symmetry", action=argparse.BooleanOptionalAction,
+                        help="Augment expert AMP clips with left-right sagittal mirror reflections")
+    parser.add_argument("--amp-bidirectional", action=argparse.BooleanOptionalAction,
+                        help="Augment expert AMP clips with time-reversed backward trajectories")
     parser.add_argument("--amp-discr-updates", type=int, help="Discriminator steps per PPO iteration")
     parser.add_argument("--amp-batch-size", type=int, help="AMP discriminator minibatch size")
     parser.add_argument("--amp-replay-size", type=int, help="AMP policy replay capacity")
@@ -165,7 +185,7 @@ def parse_args(argv=None):
     if not 0 < args.actor_threshold < float("inf"):
         parser.error("--actor-threshold must be positive and finite")
     if (args.grsn_threshold is not None or args.grsn_bias is not None):
-        if args.method != "s-him" or args.estimator != "grsn" or args.checkpoint:
+        if args.method != "s-him" or args.estimator != "grsn":
             parser.error("GRSN tuning requires a fresh S-HIM GRSN run")
         if args.grsn_threshold is not None and not 0 < args.grsn_threshold < float("inf"):
             parser.error("--grsn-threshold must be positive and finite")
@@ -197,8 +217,10 @@ def parse_args(argv=None):
         or (args.method != "himloco" and args.lr_schedule != smoke["lr_schedule"])
     ):
         parser.error("S-HIM variant flags require method s-him")
-    if (args.actor_intra_feedback or args.freeze_encoder) and args.actor_type != "popsan":
-        parser.error("--actor-intra-feedback and --freeze-encoder require --actor-type popsan")
+    if args.actor_intra_feedback and args.actor_type not in ("lif", "popsan"):
+        parser.error("--actor-intra-feedback requires --actor-type lif or popsan")
+    if args.freeze_encoder and args.actor_type != "popsan":
+        parser.error("--freeze-encoder requires --actor-type popsan")
     if args.en_mean_range[0] >= args.en_mean_range[1] or args.en_std <= 0:
         parser.error("--en-mean-range must be strictly increasing and --en-std must be positive")
     if args.actor_weight_decay < 0:
@@ -212,6 +234,8 @@ def parse_args(argv=None):
             parser.error("AMP discriminator LR, updates, batch, replay, and preload counts must be positive")
         if min(args.amp_discr_widths) < 1:
             parser.error("--amp-discr-widths entries must be positive")
+        if not 0 <= args.amp_discr_weight_decay < float("inf") or not 0 <= args.amp_logit_reg < float("inf"):
+            parser.error("--amp-discr-weight-decay and --amp-logit-reg must be non-negative and finite")
     if min(args.learning_rate, args.aux_learning_rate, args.desired_kl, args.max_grad_norm,
            args.log_std_lr_scale, args.swap_temperature) <= 0:
         parser.error("learning rates, clip norm, KL target, and temperature must be positive")

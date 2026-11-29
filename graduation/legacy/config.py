@@ -1,4 +1,8 @@
-"""Load A1 configuration snapshots without simulator imports."""
+"""Simulator-free task configuration registry and stage-curriculum loader for Unitree A1 benchmarks.
+
+--- [教学导读] ---
+允许在不启动笨重的 Isaac Sim（0 秒延迟、纯 CPU）的前提下直接加载和检查任意任务的环境与 PPO 超参数字典（`load_config(task)`）。
+"""
 
 from copy import deepcopy
 from importlib import import_module

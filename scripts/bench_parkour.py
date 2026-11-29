@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train and evaluate ES-Parkour, or record frozen WMP A1 event rollouts."""
+"""CLI entry point for privileged parkour teacher training, ES-Parkour distillation, and WMP event recording."""
 import argparse
 from pathlib import Path
 import sys

@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Evaluate WMP, Event-Spiking-WMP, ES-Parkour and S-HIM on one A1 course contract."""
+"""Unified visual course, sensor-delay/blur, Stop-and-Go memory, and synaptic energy evaluation CLI.
+
+--- [教学导读：视觉同场评测核心用法】 ---
+1. 标准混合地形 + 能耗统计：
+   `python scripts/eval_visual.py event-spiking-wmp --headless --purpose formal --terrain mixed --num-envs 32 --steps 250 --flow-mode analytical --energy --checkpoint runs/.../student.pt --out runs/.../eval_mixed`
+2. 跑酷赛道障碍前 `1.6 m` 急停保持 `25` 步（Stop-and-Go 记忆锁存测试）：
+   `python scripts/eval_visual.py event-spiking-wmp --headless --purpose formal --terrain parkour --num-envs 32 --steps 250 --flow-mode analytical --pause-at 15 --pause-trigger-distance 1.6 --pause-steps 25 --stop-speed 0.15 --energy --checkpoint runs/.../student.pt --out runs/.../eval_stop_and_go`
+"""
 import argparse
 from pathlib import Path
 import sys

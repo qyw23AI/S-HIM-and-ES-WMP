@@ -1,4 +1,8 @@
-"""Train and evaluate ES-Parkour, or record frozen WMP A1 event rollouts."""
+"""Privileged teacher PPO training, event-driven ES-Parkour student distillation, and WMP rollout capture.
+
+--- [教学导读] ---
+`ES-Parkour` 视觉脉冲对照实验主流程（通过 `scripts/bench_parkour.py {teacher,distill,eval,wmp-events}` 调用）。
+"""
 
 import json
 import random

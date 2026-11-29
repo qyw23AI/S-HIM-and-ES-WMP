@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Flat-ground walk/directional checks and staged two-flight stair milestones for S-HIM and HIMLoco."""
+"""Comprehensive omni-directional flat-ground and multi-height two-flight stair benchmark for S-HIM and HIMLoco.
+
+--- [教学导读] ---
+盲走模型训练完成后的黄金评测面板（`--panel all`）：
+1. 平地基础步态门控（前进 `+0.6 m/s`、后退、左右横移、原地转向的速度跟踪误差与存活率）；
+2. 四档台阶高度（`0.04 m / 0.08 m / 0.12 m / 0.16 m`）双段五级楼梯攀爬里程碑统计（上 1 阶率、到顶率、完赛率、零跌倒率）。
+"""
 
 import argparse
 import json

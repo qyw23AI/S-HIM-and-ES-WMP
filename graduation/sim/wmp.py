@@ -1,4 +1,9 @@
-"""Shared Isaac Lab environment factory for the visual experiments."""
+"""Isaac Lab Unitree A1 visual locomotion environment factory (`mixed`, `parkour`, and `flat` courses).
+
+--- [教学导读] ---
+根据任务名（如 `es_wmp_a1_mixed`、`es_wmp_a1_parkour`）动态绑定 `ParkourTerrain` 赛道几何与 `ParkourCore` 航向点逻辑，
+并配置 Isaac Lab GPU Raycast 深度相机缓冲与有限时域（Finite-horizon）回合语义。
+"""
 
 
 from importlib import import_module

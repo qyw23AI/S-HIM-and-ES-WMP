@@ -1,4 +1,10 @@
-"""Summarize matched A1 runs and compute a per-condition performance/energy Pareto front."""
+"""Seed-matched multi-condition aggregation and success-vs-energy Pareto frontier computation.
+
+--- [教学导读] ---
+本模块用于汇总 `scripts/eval_visual.py` 生成的多个 `validation.json` 报告（使用 `scripts/summarize_experiments.py` 调用）：
+- 只在同一实验条件（`CONDITIONS` 18 元组完全一致）且 **所有参评方法共同拥有的随机种子交集** 上计算均值，防止某方法漏跑难种子导致不公平对比；
+- 自动绘制双对数横轴（`µJ/control step` vs `Obstacle success %`）帕累托前沿图 `pareto-XX.png`，可直接用于毕业论文与投稿论文实验章节。
+"""
 from collections import defaultdict
 import csv
 import json
@@ -16,7 +22,7 @@ FIELDS = ("purpose", "method", "seed", *CONDITIONS, "successes", "finished_episo
 
 
 def pareto(rows, mode):
-    """Build one front per condition using only seeds shared by every method."""
+    """Compute non-dominated `(energy_pj_per_decision, success_rate)` Pareto frontiers over matched seeds."""
     column = ENERGY_COLUMNS[mode]
     groups = defaultdict(lambda: defaultdict(dict))
     for row in rows:
@@ -63,7 +69,7 @@ class NoUsableReports(ValueError):
 
 
 def summarize(reports, out):
-    """Aggregate visual reports and write the CSV and Pareto outputs."""
+    """Aggregate visual `validation.json` reports and write `runs.csv`, `pareto.json`, and Pareto plots."""
     files = {child.resolve() for path in reports
              for child in (path.rglob("validation.json") if path.is_dir() else [path])}
     rows = []

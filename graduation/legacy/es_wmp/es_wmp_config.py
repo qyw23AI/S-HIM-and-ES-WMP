@@ -1,4 +1,11 @@
-"""Inherited WMP depth tasks and ES-Parkour reward profiles."""
+"""Simulator-independent Unitree A1 visual task configurations (`mixed`, `flat`, and `parkour` variants).
+
+--- [教学导读] ---
+包含 5 个注册在 `graduation.legacy` 中的视觉任务快照：
+- `es_wmp_a1_mixed`：200 块地形网格混合课程（斜坡、楼梯、离散障碍、沟壑等），`ES-WMP` 在线蒸馏默认主战场；
+- `es_wmp_a1_flat`：无障碍平地调试环境；
+- `es_wmp_a1_parkour` / `es_wmp_a1_parkour_soft` / `es_wmp_a1_parkour_strict`：四类跑酷赛道与软/严碰撞惩罚配置。
+"""
 
 from ..base.es_wmp_base_config import ESWMPBaseCfg, ESWMPBaseCfgPPO
 

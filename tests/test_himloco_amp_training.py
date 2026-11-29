@@ -188,6 +188,7 @@ class HIMLocoAMPTrainingTest(unittest.TestCase):
                 self.assertEqual(max(state["step"].item() for state in before["state"].values()), 2)
                 self.assertEqual(max(state["step"].item() for state in after["state"].values()), 3)
             self.assertGreater(resumed["amp"]["normalizer"]["count"], trained["amp"]["normalizer"]["count"])
+            self.assertEqual(trained["amp"]["optimizer"]["param_groups"][0]["weight_decay"], 1e-4)
             self.assertLessEqual(resumed["optimizer"]["param_groups"][0]["lr"], 1e-3)
             self.assertLessEqual(float(resumed["model_state_dict"]["std"].max()), 0.5)
 
@@ -203,3 +204,4 @@ class HIMLocoAMPTrainingTest(unittest.TestCase):
                     self.assertTrue(math.isfinite(row[metric]), metric)
                 self.assertAlmostEqual(row["mean_reward"],
                                        row["task_reward_mean"] + FakeHIMEnv.step_dt * row["amp_style_reward_per_sec"])
+                self.assertGreater(row["amp_logit_pen"], 0.0)

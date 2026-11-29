@@ -1,4 +1,22 @@
-"""Run shared-terrain A1 PPO, HIMLoco, FullySNN RMA, and S-HIM training or short evaluation."""
+"""Unified blind-locomotion training and evaluation loop for S-HIM, HIMLoco ANN, FullySNN RMA, and PPO-MLP.
+
+Orchestrates vectorized Isaac Lab rollouts, pre-reset AMP transition collection,
+decoupled auxiliary estimator optimization, balanced CaRe-BN population recalibration,
+microbatched PPO updates, and verified TorchScript policy export.
+
+--- [教学导读：单轮迭代（Iteration）完整执行时序拆解】 ---
+当你运行 `scripts/bench_blind.py s-him --task s_him_a1_rough_cmdcur` 时，每一轮迭代严格按以下 6 步闭环推进：
+1. **在线采样（Rollout，`steps=100` 步 × `4096` 环境）**：
+   - 估计器与脉冲 Actor 在 `statistics="fixed"`（或配置的采样统计模式）下推理 12 维动作，仿真器推进 20 ms 控制步；
+   - 若开启 AMP（`args.amp=True`），提取无噪 `(s_t, s_{t+1})` 动作转移对（摔倒环境通过 `attach_amp_terminal_hook` 取重置前真实末态），由 `AmpDiscriminator.predict_reward` 计算风格奖励并叠加到环境任务奖励上；
+2. **GAE 优势估计**：调用 `returns()` 计算 100 步折扣回报 `target` 与标准化优势 `advantage`；
+3. **S-HIM 自监督状态估计器更新（Auxiliary Update）**：
+   - 使用独立优化器 `aux_optimizer`（`aux_learning_rate=3e-4`）优化 `velocity_loss + swap_weight * swap_loss`；
+4. **CaRe-BN 地形均衡总体校准（Balanced Calibration）**：
+   - 每隔 `calibration_interval=5` 轮，从不同地形难度与速度区间均衡抽取样本执行 `model.calibrate()`，消除课程推进带来的脉冲分布漂移；
+5. **AMP 判别器更新**：从策略回放池 `AmpReplayBuffer` 与动捕专家库 `AmpMotionDataset` 各采小批次更新 LSGAN + GP；
+6. **PPO 策略与价值更新**：若 `ppo_rollout_features=True`，先固定最新估计器重算一遍 64D Actor 输入，再执行微批次 `ppo_update`（含自适应 KL 调学习率与独立梯度裁剪），定期保存检查点并在末轮调用 `check_and_export` 校验折叠误差！
+"""
 
 import json
 import math
@@ -143,14 +161,23 @@ def run(args):
                 motion_paths, time_between_frames=env.step_dt,
                 preload_transitions=args.amp_preload, device=args.device, seed=args.seed,
                 leg_order=amp_leg_order, obs_mode=obs_mode,
+                mirror_symmetry=getattr(args, "amp_mirror_symmetry", False),
+                bidirectional=getattr(args, "amp_bidirectional", False),
             )
             amp_replay = AmpReplayBuffer(obs_dim, args.amp_replay_size, args.device)
             amp_norm = RunningMomentNormalizer(obs_dim).to(args.device)
             amp_disc = AmpDiscriminator(
                 obs_dim, hidden_dims=args.amp_discr_widths,
                 amp_reward_coef=args.amp_reward_coef, task_reward_lerp=args.amp_task_lerp, dt=env.step_dt,
+                logit_reg=getattr(args, "amp_logit_reg", 0.0),
+                target_scale=getattr(args, "amp_target_scale", 1.0),
+                grad_pen_mix=getattr(args, "amp_grad_pen_mix", False),
+                obs_noise_std=getattr(args, "amp_obs_noise_std", 0.0),
             ).to(args.device)
-            amp_optimizer = torch.optim.Adam(amp_disc.parameters(), lr=args.amp_discr_lr, weight_decay=1e-4)
+            amp_optimizer = torch.optim.Adam(
+                amp_disc.parameters(), lr=args.amp_discr_lr,
+                weight_decay=getattr(args, "amp_discr_weight_decay", 0.0),
+            )
             attach_amp_terminal_hook(env, obs_mode=obs_mode)
 
         def mean(observation, privileged=None):

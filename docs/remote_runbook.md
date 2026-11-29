@@ -1,39 +1,55 @@
-# S-HIM / HIMLoco+AMP 远程训练
+# 云端 Colab L4 / 远程 Linux 服务器 / Docker 无头长训手册
 
-| 预设 | 实验 | 规模 |
-| --- | --- | --- |
-| `B1` | HIMLoco + AMP（对角步态） | 4096 环境 × 5000 轮 |
-| `L1` | S-HIM + AMP，NLIF 读出 | 4096 环境 × 5000 轮 |
-| `L2` | S-HIM + AMP，脉冲读出 | 4096 环境 × 5000 轮 |
+> 本手册说明如何在没有图形界面的远程算力节点（Google Colab L4、实验室共享服务器、Slurm 集群或 Docker/Apptainer 容器）上一键部署环境并稳定运行 `S-HIM` 与 `ES-WMP` 长周期实验。
 
-加上 `smoke-` 前缀可按相同规模跑 5 轮测速。用 `--dry-run` 查看完整命令，用 `--` 传递额外训练参数。每个预设和种子使用独立的输出目录。
+---
 
-## VS Code + Google Colab
+## 一、算力选型注意事项（重要避坑！）
 
-1. 安装 `Google.colab` 扩展，在 VS Code 打开 [colab_shim.ipynb](../colab_shim.ipynb)。[Google 的连接说明](https://developers.googleblog.com/en/google-colab-is-coming-to-vs-code/)
-2. 点击 **Select Kernel → Colab → L4**，登录 Google 账号。A100 缺少 Isaac Sim 5.1 要求的 RT Core。T4 可尝试，但 4096 环境可能超出其显存。优先用 L4 做 5 轮测速。[NVIDIA 硬件要求](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/installation/requirements.html)
-3. 配置 `BRANCH`、`EXP_PRESET` 和 `SEED`，点击 **Run All**，按提示授权 Google Drive。分支需包含工作流脚本和 AMP 训练代码。测速单元从日志估算训练时间和 CU，可将费率替换为 Colab 会话显示的值。断线后用相同预设及种子重跑，启动器会从 Drive 上已同步的最新检查点继续。
+1. **必须具备 RT Core 与 Vulkan 驱动**：Isaac Sim 5.1 / Isaac Lab 2.3.2 依赖硬件光线追踪管线与 Vulkan ICD：
+   - **强烈推荐 GPU**：NVIDIA **L4（24 GB）**、RTX 3090 / 4090 / 5060 Ti（16 GB+）、RTX A5000 / A6000 / L40S；
+   - **避坑提醒**：数据中心版 **A100 / H100 无 RT Core**，运行 Isaac Sim 5.1 相机或渲染子系统会报错或退化；Colab **T4（15 GB）** 可跑 `ES-WMP`（128 环境）或 2048 环境的 `S-HIM`，但跑 4096 环境建议切到 **L4**。
+2. **断线防丢机制**：[`scripts/run_shim_exp.sh`](../scripts/run_shim_exp.sh) 与 [`scripts/run_es_wmp_exp.sh`](../scripts/run_es_wmp_exp.sh) 均内置了：
+   - `--sync-dir <持久化目录>` + `--sync-interval 180`：后台守护协程定时将本地高速盘（`/content` 或 `/tmp`）的检查点增量同步到网盘/持久化盘；
+   - `--resume-auto`：实例被抢占重启后，用完全相同的命令重跑即可自动从最新检查点无缝续训；
+   - **Isaac Sim 退出码 139 防护**：部分无头驱动在训练全部完成关闭 Omniverse 时会触发底层 C++ 析构段错误，启动器会自动核验 `validation.json` 中 `status == "passed"` 并安全放行后续自动评测。
 
-`USE_ENV_CACHE=True` 会使用 Drive 中的环境归档，缺少归档时安装并保存。环境解包、训练和测速都在 `/content` 本地磁盘进行。检查点每 250 轮保存，本地日志和检查点默认每 300 秒同步一次。运行时被强制回收时，可以恢复到最后一次成功同步的检查点。[Colab 运行时说明](https://research.google.com/colaboratory/faq.html)
+---
 
-## 实验室服务器（免 sudo）
+## 二、方案 A：VS Code 连接 Google Colab L4
 
-在有 NVIDIA 驱动及 Vulkan 驱动的 Linux x86_64 GPU 节点执行。Isaac Sim 5.1 的 Python wheel 要求 glibc ≥ 2.35。环境默认安装到 `$HOME/.local/share/shim-mamba`，可用 `MAMBA_ROOT_PREFIX` 改到配额充足的目录。PyTorch 2.7.0 提供 `cu128`、`cu126` 和 `cu118`。驱动报告 CUDA ≤ 12.5 时脚本使用 `cu118`，可通过 `TORCH_CUDA_INDEX` 显式指定。[Isaac Sim Python 安装](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/installation/install_python.html) · [PyTorch 2.7.0 wheel](https://pytorch.org/get-started/previous-versions/#v270)
+1. 在本地 VS Code 安装官方 `Google.colab` 扩展，打开根目录下的 [`colab_shim.ipynb`](../colab_shim.ipynb)；
+2. 右上角 **Select Kernel → Colab → L4**，登录 Google 账号；
+3. 按需修改第 1 单元格中的 `EXP_PRESET`（`B1` / `L1` / `L2`）、`SEED` 与 `USE_ENV_CACHE=True`（首次运行自动打包环境归档至 Google Drive，后续重连仅需约 1~2 分钟解压恢复环境）；
+4. 点击 **Run All** 并授权挂载 Google Drive。
 
-在已分配的 GPU 节点上，用 tmux 保持终端会话：
+---
+
+## 三、方案 B：远程 Linux 服务器（免 root / 免 sudo 一键安装）
+
+只要远程节点装有 NVIDIA 驱动且 `glibc >= 2.35`（Ubuntu 22.04 / 24.04），无需管理员权限即可通过 `scripts/setup_shim_env.sh` 自动下载独立 `micromamba`、安装 `PyTorch 2.7.0` + `isaacsim==5.1.0` + `IsaacLab v2.3.2`：
 
 ```bash
-tmux new -s shim
-bash scripts/setup_shim_env.sh --skip-smoke
+# 1. 开启 tmux 防止 SSH 断线中断训练
+tmux new -s grad_exp
+
+# 2. 一键创建独立环境（默认装在 ~/.local/share/shim-mamba，同时装齐 S-HIM 与 ES-WMP 所需的 ruamel.yaml 等全部依赖）
+bash scripts/setup_shim_env.sh --skip-smoke --save-cache
+
+# 3a. 运行 S-HIM 5000 轮盲走训练（本地 NVMe 高速写盘 + 定时落盘备份）
 bash scripts/run_shim_exp.sh smoke-L1
 bash scripts/run_shim_exp.sh L1 --seed 1 --resume-auto \
-  --out "${TMPDIR:-/tmp}/$USER/shim/L1_seed1" --sync-dir "$HOME/shim_runs/L1_seed1"
+  --out "${TMPDIR:-/tmp}/$USER/shim/L1_seed1" \
+  --sync-dir "$HOME/exp_backups/L1_seed1"
+
+# 3b. 运行 ES-WMP 视觉世界模型蒸馏（使用同一个 shim 环境解释器即可！）
+SHIM_ENV_NAME=shim bash scripts/run_es_wmp_exp.sh E1v3 --seed 1 --resume-auto --eval-after \
+  --teacher artifacts/teachers/wmp-a1-15000.pt \
+  --out "${TMPDIR:-/tmp}/$USER/es_wmp/E1v3_seed1" \
+  --sync-dir "$HOME/exp_backups/E1v3_seed1"
 ```
 
-跨节点复用环境时，可设 `ENV_ARCHIVE="$HOME/shim_cache/shim_env.tar.gz"` 并在首次安装时加 `--save-cache`。环境读取方使用同一归档，并按当前路径重新安装两个 editable 包。并行作业使用不同的输出目录和同步目录。
-
-Slurm 示例，在仓库根目录保存为 `shim.sbatch`，执行 `sbatch shim.sbatch`。按集群规则补充 partition/account。
-
+### Slurm 集群作业脚本模板（`submit_job.sbatch`）
 ```bash
 #!/usr/bin/env bash
 #SBATCH --job-name=shim-l1
@@ -42,30 +58,30 @@ Slurm 示例，在仓库根目录保存为 `shim.sbatch`，执行 `sbatch shim.s
 #SBATCH --mem=48G
 #SBATCH --time=24:00:00
 #SBATCH --signal=B:TERM@120
-#SBATCH --output=shim-%j.log
+#SBATCH --output=slurm-%j.log
 set -euo pipefail
 cd "$SLURM_SUBMIT_DIR"
 exec bash scripts/run_shim_exp.sh L1 --seed 1 --resume-auto \
   --out "${SLURM_TMPDIR:-/tmp}/$USER/shim/$SLURM_JOB_ID/L1_seed1" \
-  --sync-dir "$HOME/shim_runs/L1_seed1" --sync-interval 300
+  --sync-dir "$HOME/exp_backups/L1_seed1" --sync-interval 300
 ```
 
-## Docker / Apptainer（Singularity）
+---
 
-在允许构建镜像的机器上运行以下命令。Docker GPU 运行需要 NVIDIA Container Toolkit。项目目录挂载到 `/workspace/shim`，容器需要写入 A1 转换缓存及训练输出。
+## 四、方案 C：Docker / Apptainer（Singularity）容器运行
 
 ```bash
-docker build -f docker/Dockerfile.shim -t shim:2.3.2 .
+# 1. 基于官方 nvcr.io/nvidia/isaac-lab:2.3.2 构建镜像
+docker build -f docker/Dockerfile.shim -t a1-snn-rl:2.3.2 .
+
+# 2. Docker 直接启动
 docker run --rm --gpus all --entrypoint /bin/bash \
   -e NVIDIA_DRIVER_CAPABILITIES=all -v "$PWD:/workspace/shim" \
-  shim:2.3.2 scripts/run_shim_exp.sh smoke-B1
-```
+  a1-snn-rl:2.3.2 scripts/run_shim_exp.sh smoke-L1
 
-从 Docker 镜像生成 SIF 并传到 GPU 节点。站点只提供 `singularity` 时可替换下列命令中的 `apptainer`。
-
-```bash
-docker save -o shim-image.tar shim:2.3.2
-apptainer build shim.sif docker-archive://"$PWD/shim-image.tar"
+# 3. 导出为超算集群免 root 的 Apptainer (.sif) 镜像
+docker save -o a1-snn-rl.tar a1-snn-rl:2.3.2
+apptainer build a1-snn-rl.sif docker-archive://"$PWD/a1-snn-rl.tar"
 apptainer exec --nv --bind "$PWD:/workspace/shim" --pwd /workspace/shim \
-  shim.sif bash scripts/run_shim_exp.sh B1 --resume-auto
+  a1-snn-rl.sif bash scripts/run_shim_exp.sh L1 --seed 1 --resume-auto
 ```

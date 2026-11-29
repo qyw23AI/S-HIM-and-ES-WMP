@@ -1,4 +1,4 @@
-"""Poll one active local training process and evaluate its durable checkpoints."""
+"""Background checkpoint watcher that automatically runs stair/panel evaluations on newly saved checkpoints."""
 import argparse
 import ast
 from datetime import datetime, timezone

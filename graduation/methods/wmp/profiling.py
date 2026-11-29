@@ -1,4 +1,12 @@
-"""Meter the executed WMP deployment path and its camera-rate updates."""
+"""Exact synaptic MAC profiler for the dense DreamerV3 RSSM + ActorCriticWMP teacher deployment path.
+
+Accounts for both 50 Hz proprioceptive actor-history inference and amortized 10 Hz camera
+CNN encoder + GRU RSSM recurrent updates under the same `SynapticMeter` standard as SNN students.
+
+--- [教学导读] ---
+确保与脉冲学生公平对比：WMP 教师并非每一步都跑重型视觉 CNN 与世界模型，而是每 `period = 5` 个控制步（10 Hz）才更新一次 RSSM，
+平时只跑轻量 Actor！`WMPDeploymentMeter` 忠实按真实 10 Hz 视觉更新 + 50 Hz 控制频率精确分摊计算 MAC，绝不人为夸大 ANN 基线的能耗。
+"""
 
 from collections import defaultdict
 

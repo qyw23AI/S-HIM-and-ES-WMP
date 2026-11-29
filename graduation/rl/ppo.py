@@ -1,10 +1,30 @@
-"""Bounded batched PPO updates for the shared A1 simulation interfaces."""
+"""Generalized Advantage Estimation (GAE) and microbatched KL-adaptive PPO updates.
+
+Supports gradient accumulation across arbitrary `microbatch` slices so 4096-environment
+spiking rollouts fit comfortably within single-GPU (<16 GB) VRAM budgets while preserving
+exact large-minibatch gradients and RSL-RL-compatible adaptive KL learning-rate scheduling.
+
+--- [教学导读与训练诊断指南] ---
+【为什么 SNN 强化学习特别需要 `microbatch` 和 `separate_grad_clip`？】
+1. **显存瓶颈突破（Microbatching）**：`4096 环境 × 100 步 = 409,600` 条样本，切 4 个 minibatch 每个仍有 `102,400` 条样本。SNN 还要在时间轴展开 $T=5$ 步，一次性前向会把 16 GB 显存撑爆！通过 `rows.split(microbatch)` 分片前向并乘权重 `len(indices) / len(rows)` 累加梯度，数学上与整块 `102,400` 大 batch 更新 **100% 等价**，但峰值显存骤降！
+2. **关键监控指标怎么看（调参必读）**：
+   - `ppo_kl_mean`：当开启 `desired_kl=0.045`（L4 配置）时，若 `kl > 2 * desired_kl` 学习率自动除以 1.5，若 `kl < 0.5 * desired_kl` 学习率自动乘以 1.5（封顶 `lr_max`）；
+   - `explained_variance`：Critic 价值预测解释方差，越接近 `1.0` 越好（正常收敛后应 `> 0.90`；若长期 `< 0.2` 说明奖励突变或 Critic 学习率异常）；
+   - `max_log_std`：脉冲策略离散跳变较大，若不限制探索标准差上限（`max_action_std=0.55`），策略可能靠不断放大高斯噪声骗熵奖励，加上 `log_std.clamp_(max=max_log_std)` 可彻底根治方差发散。
+"""
 import torch
 from torch.distributions import Normal
 from torch.nn import functional as F
 
 
 def returns(reward, value, next_value, done, gamma=0.99, lam=0.95):
+    """Compute GAE($\\gamma, \\lambda$) value targets `(T, N)` and globally normalized advantages `(T, N)`.
+
+    --- [教学导读] ---
+    输入张量形状均为 `(T, N)`（`T` 为 rollout 步数，`N` 为并行环境数）：
+    - `next_value` 已经融合了超时截断自举（Time-out Bootstrapping）：只有真正摔倒终止时未来价值才为 0，正常到时截断仍保留 Critic 估值；
+    - 返回 `(targets, normalized_advantages)`，优势函数已做全 batch 零均值单位方差标准化。
+    """
     advantage = torch.zeros_like(reward)
     carry = torch.zeros_like(reward[0])
     for tick in reversed(range(len(reward))):
@@ -19,6 +39,7 @@ def ppo_update(mean, value, log_std, optimizer, batch, epochs=4, minibatches=4, 
                max_grad_norm=1.0, separate_grad_clip=False, actor_params=None, critic_params=None,
                std_params=None, return_metrics=False, entropy_coef=0.01, max_log_std=2.0,
                clip_param=0.2, value_loss_coef=1.0, use_clipped_value_loss=True):
+    """Execute clipped PPO policy/value updates with optional microbatching and adaptive KL scheduling."""
     obs, critic, action, old_logp, old_value, target, advantage = batch
     loss_total = torch.zeros((), device=obs.device)
     updates = 0
@@ -51,6 +72,7 @@ def ppo_update(mean, value, log_std, optimizer, batch, epochs=4, minibatches=4, 
                     value_error = torch.maximum(value_error, (clipped - target[indices]).square())
                 entropy_val = distribution.entropy().sum(-1)
                 loss = policy_loss + value_loss_coef * value_error.mean() - entropy_coef * entropy_val.mean()
+                # Scale microbatch loss by slice fraction so accumulated gradients equal the full minibatch mean.
                 weighted = loss * (len(indices) / len(rows))
                 weighted.backward()
                 loss_total += weighted.detach()
@@ -96,6 +118,7 @@ def ppo_update(mean, value, log_std, optimizer, batch, epochs=4, minibatches=4, 
                 before_c = [p.detach().clone() for p in (critic_params or ())]
                 before_s = [p.detach().clone() for p in (std_params or ())]
             if separate_grad_clip and (actor_params or critic_params or std_params):
+                # [教学] 独立梯度裁剪：防止 Critic 初期巨大的 TD 误差梯度把脉冲 Actor 的精细替代梯度压成 0！
                 for group_params in (actor_params or (), critic_params or (), std_params or ()):
                     if group_params:
                         torch.nn.utils.clip_grad_norm_(group_params, max_grad_norm, error_if_nonfinite=True)

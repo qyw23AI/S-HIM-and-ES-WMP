@@ -1,4 +1,4 @@
-"""ES-Parkour rewards and oracle heading on the shared course."""
+"""Waypoint navigation geometry, heading-error computation, and reward shaping for ES-Parkour courses."""
 
 import torch
 from wmp_lab.core import Core

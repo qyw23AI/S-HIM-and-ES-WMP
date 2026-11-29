@@ -1,88 +1,160 @@
-# A1 复现与评测手册
+# 本地训练、消融实验与同场评测操作手册（Runbook）
 
-以下命令沿用原入口。实验流程位于 `graduation/experiments/`，方法代码位于 `graduation/methods/`，共享环境工厂位于 `graduation/sim/`。各入口在进程内选择对应的第三方依赖。[当前目录与迁移验证](重构方案与实验改进清单.md)
+> 本手册覆盖在总控仓（`/home/qyw/Graduation project`）本地 GPU（如 RTX 5060 Ti 16GB）上执行 **环境自检、冒烟测试、正式训练、楼梯/跑酷专项评测、抗干扰消融与帕累托汇总** 的全套标准命令。
 
-## 环境和资产
+---
 
-从 `Graduation project` 根目录运行。先确认可用的 CUDA 设备。现有 Conda 复用本机 Isaac Lab 2.3.2、Isaac Sim 5.1.0 和 PyTorch 2.7.0+cu128。主要仿真依赖及 A1 资产已在本机和仓库内。两份迁移的 `rsl_rl` 由各自入口设定搜索路径。
+## 一、环境自检与纯 CPU 单元测试
+
+项目复用本机已配好的两个 Conda 环境（共享 Isaac Lab 2.3.2 / Isaac Sim 5.1.0 / PyTorch 2.7.0+cu128）：
+- **`himloco`**：负责纯本体盲走路线（`S-HIM`、`HIMLoco ANN`、`FullySNN RMA`、`PPO-MLP`）及全仓单元测试；
+- **`wmp_lab`**：负责外感知视觉跑酷路线（`ES-WMP`、冻结 `WMP` 教师、`ES-Parkour`、同场视觉评测）。
 
 ```bash
-HIM_PY=/home/qyw/miniconda3/envs/himloco/bin/python
-WMP_PY=/home/qyw/miniconda3/envs/wmp_lab/bin/python
+cd "/home/qyw/Graduation project"
+HIM_PY="$HOME/miniconda3/envs/himloco/bin/python"
+WMP_PY="$HOME/miniconda3/envs/wmp_lab/bin/python"
+
+# 1. 检查物理机 GPU 与 Isaac Sim 可用性
 nvidia-smi
-"$HIM_PY" -c 'import torch, isaacsim; print(torch.cuda.is_available(), isaacsim.__file__)'
-"$WMP_PY" -m unittest discover -s tests -v
+"$HIM_PY" -c 'import torch, isaacsim; print("CUDA:", torch.cuda.is_available(), isaacsim.__file__)'
+
+# 2. 运行全仓纯 CPU 单元测试（禁用外部 ROS pytest 插件防冲突，约 18 秒跑完 69+ 测试）
+PYTHONPATH=. PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 "$HIM_PY" -m pytest -q tests/
 ```
 
-## 盲走基线和 S-HIM
+---
+
+## 二、路线一：纯本体盲走越障（`S-HIM` 及三大盲走基线）
+
+### 2.1 命名预设启动器（推荐主力方式）
+`scripts/run_shim_exp.sh` 封装了三大标准对照配置（均基于五类粗糙地形 + `[-0.2, 0.2] -> [-2.0, 2.0]` 渐进速度课程 + `joint24` 对角小跑 AMP，默认规模 `4096 环境 × 100 步 × 5000 轮`）：
+
+| 预设名 | 方法与读出架构 | 对应配置类 (`graduation/legacy/s_him/`) | 科学对照意义 |
+|---|---|---|---|
+| **`L1`** | **`S-HIM`（GRSN + NLIF 膜电位读出）** | `SHIMA1RoughCmdCurCfg` | 主力高性能脉冲方案（隐藏层全二值脉冲，末层连续膜电位解码） |
+| **`L2`** | **`S-HIM`（GRSN + Spike 全二值群体读出）** | `SHIMA1SpikeRoughCmdCurCfg` | 极限神经形态纯脉冲输出对照（验证全二值输出性能保持率） |
+| **`B1`** | **`HIMLoco`（原生连续 ELU ANN + AMP）** | `HIMLocoA1AmpRoughCmdCurCfg` | 同预算、同奖励、同 AMP 的连续神经网络上界基线 |
 
 ```bash
-"$HIM_PY" third_party/MyHIMLoco/isaaclab_migration/scripts/train.py \
-  --task a1 --stage 4 --num_envs 8 --rollout_steps 8 --iterations 1 --headless \
-  --log_dir runs/himloco --export_policy runs/himloco/policy.pt
-for method in ppo-mlp fully-snn s-him; do
+# 先跑 5 轮冒烟测速（自动追加 --checkpoint-interval 0 --diagnostics-interval 1）
+bash scripts/run_shim_exp.sh smoke-L1
+
+# 正式启动 5000 轮长训（支持 --resume-auto 断点续训）
+bash scripts/run_shim_exp.sh L1 --seed 1 --resume-auto
+
+# 实时汇总查看训练日志进展
+"$HIM_PY" scripts/summarize_shim_run.py runs/s-him-long/L1_shim_nlif_rough_cmdcur_4096
+```
+
+### 2.2 四方法短轮次同地形横向冒烟 & 单因素消融示例
+```bash
+# 依次冒烟验证 ppo-mlp / fully-snn (RMA) / himloco / s-him 四种盲走方法
+for method in ppo-mlp fully-snn himloco s-him; do
   "$HIM_PY" scripts/bench_blind.py "$method" --headless --num-envs 8 \
-    --steps 12 --iterations 2 --out "runs/$method"
+    --steps 12 --iterations 2 --out "runs/smoke_blind/$method"
 done
-"$HIM_PY" scripts/bench_blind.py s-him --headless --num-envs 8 --steps 16 \
-  --eval --energy --checkpoint runs/s-him/model.pt --out runs/s-him-clean
-"$HIM_PY" scripts/bench_blind.py s-him --headless --num-envs 8 --steps 16 \
-  --eval --energy --checkpoint runs/s-him/model.pt --impulse 1 --impulse-step 5 \
-  --out runs/s-him-impulse
-"$HIM_PY" scripts/bench_blind.py s-him --headless --num-envs 8 --steps 16 \
-  --eval --energy --checkpoint runs/s-him/model.pt --imu-noise .15 --out runs/s-him-imu
+
+# 关键单因素消融示例（在 L1 任务基底上通过 CLI 覆盖单个开关）：
+# (a) 归一化消融：care vs tdbn vs none
+"$HIM_PY" scripts/bench_blind.py s-him --task s_him_a1_rough_cmdcur --normalization tdbn \
+  --num-envs 2048 --iterations 400 --headless --out runs/ablation_shim_tdbn
+# (b) 去掉 SwAV 原型互换损失（仅保留速度回归）
+"$HIM_PY" scripts/bench_blind.py s-him --task s_him_a1_rough_cmdcur --swap-weight 0 \
+  --num-envs 2048 --iterations 400 --headless --out runs/ablation_shim_noswap
+# (c) 去掉 GRSN 门控循环（退化为无门控前馈 LIF 估计器）
+"$HIM_PY" scripts/bench_blind.py s-him --task s_him_a1_rough_cmdcur --estimator lif \
+  --num-envs 2048 --iterations 400 --headless --out runs/ablation_shim_lif_est
 ```
 
-- RMA 保留作者的 PopSAN、特权编码和历史适应网络，统一对照使用 HIMLoco 的 45 维本体帧与 12 个关节目标。作者默认 RMA 的 PMTG、320 维输入、16 维策略输出和 40 帧历史是不同的实验设置。可分别使用 `--rma-phase policy` 和 `--rma-phase adaptation --checkpoint ...` 验证两段，也可按作者发布实现的更新思路运行 `joint`。
-- S-HIM 使用 5 帧、3 维速度与 16 维潜变量、两层 GRSN、LIF 群体读出。控制环境保留一阶和二阶动作平滑代价。消融开关为 `--normalization care|tdbn|none`、`--swap-weight 0`、`--estimator lif` 等。正值横向冲量沿机体 +Y，以 `J/physics_dt` 施加一物理子步。陀螺仪噪声使用独立随机流。
-- 可选的官方 FullySNN A1 AMP 是原地面走配置，含公开专家动作、参考姿态初始化、AMP 和 PopSAN。策略 42 维、特权 48 维、AMP 43 维，控制周期 30 ms。该配置的对照口径与 20 ms 的共享盲走不同。
+### 2.3 盲走全面板评测、双段楼梯能耗统计、抗冲量/噪声鲁棒性与可视化回放
+```bash
+CKPT=runs/s-him-long/L1_shim_nlif_rough_cmdcur_4096/model_005000.pt
+
+# 1. 全面板评测（平地前后左右转向门控 + 0.04/0.08/0.12/0.16m 四档双段五级楼梯完赛率）
+"$HIM_PY" scripts/eval_shim_panel.py --method s-him --checkpoint "$CKPT" \
+  --panel all --num-envs 16 --steps 800 --step-heights 0.04 0.08 0.12 0.16 \
+  --forward-speed 0.6 --seed 21 --out runs/eval_L1_panel.json
+
+# 2. 单档楼梯越障 + 45nm CMOS 理论突触能耗（MAC/AC）统计
+"$HIM_PY" scripts/eval_shim_stairs.py --checkpoint "$CKPT" \
+  --step-height 0.12 --num-envs 16 --steps 800 --energy --headless --out runs/eval_L1_stair12
+
+# 3. 外部横向冲量推搡（--impulse）与陀螺仪噪声（--imu-noise）抗干扰测试
+"$HIM_PY" scripts/bench_blind.py s-him --eval --energy --checkpoint "$CKPT" \
+  --num-envs 32 --steps 200 --impulse 1.0 --impulse-step 50 --headless --out runs/eval_L1_impulse
+"$HIM_PY" scripts/bench_blind.py s-him --eval --energy --checkpoint "$CKPT" \
+  --num-envs 32 --steps 200 --imu-noise 0.15 --headless --out runs/eval_L1_imu_noise
+
+# 4. 桌面 GUI 交互预览或录制 MP4 视频（宿主机带显示器/GPU 环境执行）
+"$HIM_PY" scripts/play_shim.py --method s-him --checkpoint "$CKPT" --terrain stairs --step-height 0.12
+```
+
+---
+
+## 三、路线二：事件相机脉冲世界模型（`ES-WMP`、`WMP` 教师与 `ES-Parkour`）
+
+### 3.1 `ES-WMP` 命名预设矩阵（单卡 <15 GB 显存友好）
+冻结 WMP 教师权重默认位于 `artifacts/teachers/wmp-a1-15000.pt`（也可通过 `scripts/freeze_wmp.py` 从原始 WMP 训练存档重新导出）。`scripts/run_es_wmp_exp.sh` 提供三代实验预设：
+- **基础筛查组（400 轮）**：`E1`（空间网格 + 双速率 GRSN + NLIF）、`E2`（二值 SEW-OR + 全二值 Spike）、`E3`（无门控 LIF 记忆消融）、`E3b`（连续 GRU 记忆上界）、`E4`（紧凑 `wmp70`）、`E0`（旧全局平均池化基线）；
+- **长程收敛组（`*v2`）**：`E1v2`、`E2v2`、`E3v2`、`E3bv2`、`E4v2`、`E0v2`；
+- **Stop-and-Go 静止黑障记忆锁定组（`*v3`，最新推荐）**：`E1v3`（`GRSN` + 空帧零脉冲门控 + 15% 多帧黑障增强）与对照 `E3v3`（无门控 `LIF` + 相同黑障增强）。
 
 ```bash
-"$WMP_PY" scripts/bench_fully_snn_amp.py --headless --out runs/fully-snn-amp
-"$WMP_PY" scripts/bench_fully_snn_amp.py --headless --eval --steps 12 \
-  --checkpoint runs/fully-snn-amp/model.pt --out runs/fully-snn-amp-eval
+# 1. 5 轮快速冒烟测试
+bash scripts/run_es_wmp_exp.sh smoke-E1v3
+
+# 2. 正式启动 E1v3 在线闭环蒸馏，并在训练结束后自动运行 mixed 与 stop-and-go 两项正式评测！
+bash scripts/run_es_wmp_exp.sh E1v3 --seed 1 --eval-after
 ```
 
-## WMP 教师、ES-Parkour 与 Event-Spiking-WMP
+### 3.2 `ES-Parkour` 视觉脉冲基线训练与蒸馏
+```bash
+# 第一步：训练特权扫描点 + 航向点教师
+"$WMP_PY" scripts/bench_parkour.py teacher --task es_wmp_a1_parkour \
+  --headless --num-envs 64 --iterations 500 --out runs/es_parkour_teacher
 
-短回合用于在两轮内产生可训练的 WMP 世界模型回放。正式训练应按独立实验配置保存自然回合长度与并行数。
+# 第二步：蒸馏事件驱动 IF ResNet-18 脉冲学生
+"$WMP_PY" scripts/bench_parkour.py distill --task es_wmp_a1_parkour \
+  --teacher runs/es_parkour_teacher/teacher.pt \
+  --headless --num-envs 64 --iterations 300 --out runs/es_parkour_student
+```
+
+---
+
+## 四、四方法视觉赛道同场评测、故障注入与帕累托前沿出图
+
+使用 `scripts/eval_visual.py` 在完全相同的种子、赛道、相机频率与右删失准则（`protocol_version=2`, `--purpose formal`）下横评 `wmp`、`event-spiking-wmp`、`es-parkour` 与 `s-him`：
 
 ```bash
-"$WMP_PY" third_party/WMP/isaaclab_migration/scripts/train.py --task a1_amp \
-  --num_envs 4 --camera_envs 4 --iterations 2 --episode_seconds .3 \
-  --rollout_steps 24 --wm_batch 1 --wm_length 2 --wm_start 0 --wm_updates 1 \
-  --amp_preload 64 --amp_replay_size 512 --depth_batch 8 --terrain mixed \
-  --require_wm_updates --headless --log_dir runs/wmp
-teacher=artifacts/teachers/wmp-a1-15000.pt
-"$WMP_PY" scripts/bench_parkour.py wmp-events --headless --num-envs 4 \
-  --steps 20 --checkpoint "$teacher" --out runs/wmp-events
-"$WMP_PY" scripts/bench_parkour.py teacher --headless --num-envs 4 \
-  --iterations 2 --steps 25 --out runs/es-teacher
-"$WMP_PY" scripts/bench_parkour.py distill --headless --num-envs 4 \
-  --iterations 2 --warmup-iterations 1 --steps 10 \
-  --teacher runs/es-teacher/teacher.pt --out runs/es-parkour
-"$WMP_PY" scripts/train_event_wmp.py --headless --num-envs 4 \
-  --iterations 2 --rollout-steps 15 --teacher "$teacher" --out runs/es-wmp
+TEACHER=artifacts/teachers/wmp-a1-15000.pt
+STUDENT=runs/es-wmp-short/E1v3_es_wmp_spatial_blackout_nlif/student.pt
+
+# 1. 标准混合地形（解析光流 + 突触能耗统计）
+"$WMP_PY" scripts/eval_visual.py wmp --headless --purpose formal --terrain mixed \
+  --num-envs 32 --steps 250 --flow-mode analytical --energy \
+  --checkpoint "$TEACHER" --out runs/formal_eval/wmp_mixed_s1
+
+"$WMP_PY" scripts/eval_visual.py event-spiking-wmp --headless --purpose formal --terrain mixed \
+  --num-envs 32 --steps 250 --flow-mode analytical --energy \
+  --checkpoint "$STUDENT" --out runs/formal_eval/eswmp_mixed_s1
+
+# 2. Stop-and-Go 障碍前 1.6m 急停保持 25 步记忆测试（检验静止零事件下的世界模型锁存能力）
+"$WMP_PY" scripts/eval_visual.py event-spiking-wmp --headless --purpose formal --terrain parkour \
+  --num-envs 32 --steps 250 --flow-mode analytical --energy \
+  --pause-at 15 --pause-trigger-distance 1.6 --pause-steps 25 --stop-speed 0.15 \
+  --checkpoint "$STUDENT" --out runs/formal_eval/eswmp_stopgo_s1
+
+# 3. 零状态记忆剥夺消融（--memory-control zero-state，直接量化循环记忆对越障成功率的贡献）
+"$WMP_PY" scripts/eval_visual.py event-spiking-wmp --headless --purpose formal --terrain parkour \
+  --num-envs 32 --steps 250 --flow-mode analytical --memory-control zero-state --energy \
+  --checkpoint "$STUDENT" --out runs/formal_eval/eswmp_zerostate_s1
+
+# 4. 传感器延迟（--delay-frames）、降帧（--frame-stride）与运动模糊（--blur）鲁棒性测试
+"$WMP_PY" scripts/eval_visual.py event-spiking-wmp --headless --purpose formal --terrain mixed \
+  --num-envs 32 --steps 250 --flow-mode analytical --delay-frames 1 --frame-stride 2 --blur 3 --energy \
+  --checkpoint "$STUDENT" --out runs/formal_eval/eswmp_degraded_s1
+
+# 5. 一键汇总所有正式报告，输出 runs.csv、pareto.json 及双模式帕累托前沿对比图 pareto-*.png
+"$WMP_PY" scripts/summarize_experiments.py runs/formal_eval --out runs/formal_eval/summary
 ```
-
-- ES-Parkour 的四类赛道为沟壑、台阶、栏障和复合落脚点。教师读扫描点和目标航向，学生用 IF ResNet-18、浮点 GRU 和三层脉冲 MLP，50 Hz 控制和 10 Hz 事件采样。动作和航向分别监督。默认软配置降低接触惩罚并允许负奖励，`--reward-profile strict` 切回 Extreme Parkour 对照权重与奖励裁剪。原文方法和实验章节对通用 LIF 与实验 IF 有不同描述，实验实现按 IF、4 个脉冲步。细节选择和限制见总报告。
-- Event-Spiking-WMP 采用冻结教师的 512 维确定性 RSSM 特征，加动作 MSE、隐状态 MSE 和余弦损失。训练入口支持教师暖身、学生驱动、`--action-path end-to-end|actor`、`--world-weight 0` 和 `--memory grsn|lif|gru`。输出可重开训练的 `student.pt` 和融合归一化的 `policy.pt`。
-- 冻结文件可以用 `scripts/freeze_wmp.py 信任的本机检查点 输出路径` 从原训练检查点重建。迁移版 WMP 检查点保留 Python 反序列化对象，入口仅用于可信本机文件。
-- 事件模拟依赖深度伪亮度与 EOLO 风格随机流向，使用双极性二值事件帧，可独立输入已知光流做单元验证。真实光照和硬件动态范围需单独测试。
-
-## 同场比较和汇总
-
-同一评测入口加载四个方法，固定种子、场景、控制和成功距离。使用与研究问题匹配的地形和门槛，记录成功、终止、超时或观察窗截止、跟踪误差、发放率和 45 nm 理论突触能耗。保留单层操作统计。WMP 同场接口包括推理路径中实际执行的 CNN、RSSM 仿射运算和策略层。忽略访存、控制电路、模拟神经元和其他逐元素运算。
-
-```bash
-"$WMP_PY" scripts/eval_visual.py event-spiking-wmp --headless --num-envs 4 \
-  --steps 20 --energy --checkpoint runs/es-wmp/student.pt --out runs/visual/es-wmp
-"$WMP_PY" scripts/eval_visual.py event-spiking-wmp --headless --num-envs 4 \
-  --steps 20 --energy --delay-frames 1 --frame-stride 2 --blur 3 --pause-at 5 --pause-steps 5 \
-  --checkpoint runs/es-wmp/student.pt --out runs/visual/es-wmp-degraded
-"$WMP_PY" scripts/summarize_experiments.py runs/visual --out runs/summary
-```
-
-对另外三个方法以相同参数运行 `wmp`、`es-parkour` 和 `s-him`，各传入相应的检查点。v2 成功率的分母为首次判定成功、失败或超时的回合。观察窗截尾另计，零步重置回合省略。同场正式记录按相同条件与共同种子汇总，保守首层 MAC 和严格事件 AC 分别生成帕累托前沿。旧记录和冒烟记录保留在 CSV。WMP 教师轨迹录制与同场评测均输出策略和世界模型计量，录制依然提供 `actor_affine_energy` 供既有读取方使用。 [改前改后短验证](../artifacts/evaluation-protocol-v2/README.md)
-
-模型变体、解析光流和速度指令停顿的入口、短验证配置及结果见 [剩余 P0 短验证](../artifacts/p0-validation/README.md)。

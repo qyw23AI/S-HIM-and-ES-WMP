@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""E0 zero-training behavioral and data-contract verification on real Isaac Lab rollouts."""
+"""Zero-training (Iteration 0) physical observation, action, and GAE contract auditor on live Isaac Lab rollouts."""
 
 import argparse
 import json

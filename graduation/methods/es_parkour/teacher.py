@@ -1,4 +1,4 @@
-"""Privileged ES-Parkour teacher with scan and oracle heading."""
+"""Privileged terrain-scan and oracle-heading teacher network for the ES-Parkour baseline."""
 
 import torch
 from torch import nn

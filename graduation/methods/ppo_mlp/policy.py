@@ -1,4 +1,8 @@
-"""Feed-forward PPO baseline for the blind benchmark."""
+"""Feed-forward continuous ELU MLP actor-critic baseline without explicit state estimation.
+
+--- [教学导读] ---
+最基础的无内模连续 MLP 对照组（`--method ppo-mlp`）：与 `HIMLoco` / `S-HIM` 对比可直观验证“显式速度 + 隐式地形内模估计器”在盲走楼梯与崎岖坡上的决定性作用。
+"""
 
 import torch
 from torch import nn

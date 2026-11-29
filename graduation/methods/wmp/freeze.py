@@ -1,4 +1,8 @@
-"""Build an inference snapshot from a trusted WMP training checkpoint."""
+"""Deterministic WMP teacher snapshot exporter with forward-pass verification signatures.
+
+--- [教学导读] ---
+从原始 WMP 训练检查点提取纯净推理权重（`model_state_dict` + `world_model_dict`）并记录全零输入前向签名 `signatures`，确保跨机器加载零偏差。
+"""
 
 import torch
 

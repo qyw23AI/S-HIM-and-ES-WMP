@@ -1,4 +1,8 @@
-"""Nested-class configuration with instance-owned values."""
+"""Recursive nested-class configuration container isolating mutable attributes per instance.
+
+--- [教学导读] ---
+解决原版 `legged_gym` 类属性全局共享污染 Bug：实例化时将所有嵌套子类深拷贝为实例自有对象，任意修改单次实验的 `cfg.terrain` 绝不会污染下一次调用。
+"""
 
 from copy import deepcopy
 from inspect import isclass

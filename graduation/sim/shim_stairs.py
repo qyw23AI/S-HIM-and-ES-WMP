@@ -1,4 +1,13 @@
-"""Independent two-flight A1 staircase evaluation on the native HIM backend."""
+"""Deterministic two-flight Unitree A1 staircase evaluation environment on the HIMLoco PhysX backend.
+
+Constructs standardized 5-step flights (`tread = 0.27 m`, configurable `step_height` in `{0.04, 0.08, 0.12, 0.16} m`)
+matching HIMLoco Appendix B.1 and records pre-reset robot positions on termination.
+
+--- [教学导读] ---
+用于训练后客观横评越障极限能力（配合 `scripts/eval_shim_panel.py` 与 `scripts/eval_shim_stairs.py`）：
+- 第一段 5 级台阶起点 `1.50 m`，平台过渡后第二段 5 级台阶起点 `3.60 m`，完全越过两段楼梯终点线为 `5.13 m`；
+- `StairEnv._get_dones` 在仿真器自动重置回起点前把 `pre_reset_position` 拍快照存下来，从而能精确统计“上了第几阶台阶、是否到顶、是否完赛、是否发生侧偏出界”。
+"""
 
 
 # Heights and tread width are from HIMLoco Appendix B.1.

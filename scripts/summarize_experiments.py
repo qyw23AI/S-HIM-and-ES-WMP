@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarize matched A1 runs and compute a per-condition performance/energy Pareto front."""
+"""CLI tool aggregating formal `eval_visual.py` JSON reports into `runs.csv` and Pareto frontier plots."""
 import argparse
 from pathlib import Path
 import sys

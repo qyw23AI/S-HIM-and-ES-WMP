@@ -31,6 +31,7 @@ class BenchBlindCLITest(unittest.TestCase):
                 self.assertEqual((args.cmd_curriculum_init_x, args.cmd_curriculum_init_y, args.cmd_curriculum_max_x),
                                  (0.2, 0.2, 2.0))
                 self.assertEqual(args.cmd_curriculum_threshold, 0.70)
+                self.assertTrue(args.cmd_curriculum_stratify)
                 self.assertEqual((args.learning_rate, args.max_lr, args.desired_kl, args.lr_schedule),
                                  (8e-4, 8e-4, 0.045, "adaptive"))
                 self.assertEqual((args.max_grad_norm, args.entropy_coef, args.max_action_std), (5.0, 0.003, 0.55))
@@ -38,12 +39,20 @@ class BenchBlindCLITest(unittest.TestCase):
                 self.assertTrue(args.amp)
                 self.assertEqual((args.amp_motion_set, args.amp_obs_mode, args.amp_reward_coef, args.amp_task_lerp,
                                   args.amp_discr_lr, args.amp_discr_updates),
-                                 ("a1_diagonal", "joint24", 0.6, 0.0, 5e-5, 2))
+                                 ("a1_diagonal_multispeed", "joint24", 1.0, 0.0, 3e-5, 2))
+                self.assertEqual((args.amp_discr_widths, args.amp_discr_weight_decay, args.amp_logit_reg),
+                                 ([512, 256], 1e-4, 0.05))
+                self.assertEqual((args.amp_target_scale, args.amp_grad_pen_mix, args.amp_obs_noise_std,
+                                  args.amp_mirror_symmetry, args.amp_bidirectional),
+                                 (0.8, True, 0.02, True, True))
                 if method == "s-him":
                     self.assertEqual((args.actor_norm, args.actor_surrogate, args.actor_threshold,
                                       args.ticks, args.actor_widths), ("none", "rect", 0.5, 8, [256, 128]))
                     self.assertTrue(args.freeze_aux_estimator_stats and args.balanced_calibration)
                     self.assertEqual(args.calibration_interval, 5)
+                    self.assertFalse(args.actor_intra_feedback)
+                    self.assertEqual((args.estimator_width, args.estimator_layers, args.history,
+                                      args.grsn_threshold, args.target_mode), (64, 2, 6, 0.70, "himloco"))
                     self.assertTrue(args.paper_training and args.separate_grad_clip and args.ppo_rollout_features)
                 else:
                     self.assertFalse(args.paper_training or args.separate_grad_clip or args.ppo_rollout_features)
@@ -51,17 +60,31 @@ class BenchBlindCLITest(unittest.TestCase):
 
                 override = self.parse("--task", task, "--terrain=flat", "--num-envs", "8",
                                       "--cmd-curriculum-init-y", "0", "--amp-reward-coef", "2",
-                                      "--amp-obs-mode", "full43", "--max-lr", "6e-4", "--no-amp")
+                                      "--amp-obs-mode", "full43", "--max-lr", "6e-4", "--no-amp",
+                                      "--no-cmd-curriculum-stratify", "--amp-discr-weight-decay", "0.002",
+                                      "--amp-logit-reg", "0.1")
                 self.assertEqual((override.terrain, override.num_envs), ("flat", 8))
                 self.assertEqual((override.cmd_curriculum_init_y, override.amp_reward_coef, override.max_lr),
                                  (0.0, 2.0, 6e-4))
                 self.assertFalse(override.amp)
+                self.assertFalse(override.cmd_curriculum_stratify)
+                self.assertEqual((override.amp_discr_weight_decay, override.amp_logit_reg), (0.002, 0.1))
                 self.assertEqual(override.amp_obs_mode, "full43")
+
+    def test_l5_checkpoint_and_actor_overrides(self):
+        task = ("--task", "s_him_a1_rough_cmdcur")
+        resume = self.parse(*task, "--checkpoint", "model.pt", "--eval")
+        self.assertFalse(resume.actor_intra_feedback)
+        self.assertTrue(self.parse(*task, "--actor-intra-feedback").actor_intra_feedback)
+        self.assertFalse(self.parse(*task, "--no-actor-intra-feedback").actor_intra_feedback)
+        ann = self.parse("himloco", *task)
+        self.assertFalse(ann.actor_intra_feedback)
+        self.assertTrue(ann.cmd_curriculum_stratify)
 
     def test_diagonal_amp_motion_presets(self):
         defaults = self.parse_max_lr("6e-4")
         self.assertEqual((defaults.amp_motion_set, defaults.amp_obs_mode), ("a1_diagonal", "wmp30"))
-        for preset in ("a1_diagonal_turn", "a1_diagonal_omni"):
+        for preset in ("a1_diagonal_turn", "a1_diagonal_omni", "a1_diagonal_multispeed"):
             with self.subTest(preset=preset):
                 args = self.parse_max_lr("6e-4", "--amp-motion-set", preset, "--amp-obs-mode", "full43")
                 self.assertEqual((args.amp_motion_set, args.amp_obs_mode), (preset, "full43"))

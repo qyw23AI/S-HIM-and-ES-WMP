@@ -75,7 +75,7 @@ else
     fi
     candidates+=("/content/shim-mamba/envs/$env_name/bin/python"
                  "$HOME/.local/share/shim-mamba/envs/$env_name/bin/python"
-                 /home/qyw/miniconda3/envs/himloco/bin/python)
+                 "$HOME/miniconda3/envs/himloco/bin/python")
     for candidate in "${candidates[@]}"; do
         if [[ -x $candidate ]]; then
             python=$candidate

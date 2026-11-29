@@ -1,4 +1,19 @@
-"""S-HIM estimator, auxiliary objectives, and actor-critic."""
+"""Single-stage Spiking Hybrid Internal Model (S-HIM) estimator, SwAV loss, and actor-critic.
+
+Unifies multi-step GRSN temporal proprioception encoding, explicit linear velocity regression,
+SwAV prototype contrastive latent estimation, and LIF/PopSAN spiking motor control in a
+single-stage end-to-end architecture without teacher policies or privileged distillation.
+
+--- [教学导读] ---
+【S-HIM 的核心学术贡献与数据流全景（单阶段盲走越障）】
+传统盲走四足控制（如 RMA / FullySNN）必须分两阶段训练：第一阶段用特权地形高度图训 Teacher，第二阶段冻结 Teacher 做监督回归训 Student（脉冲网络很难拟合连续特权隐向量，且受限于 Teacher 上限）。
+`S-HIM` 继承并脉冲化了 `HIMLoco` 的单阶段自监督内模思想，数据流如下：
+1. **输入观测历史** `obs`：形状 `(B, 270)`（默认 `H+1 = 6` 帧 × 每帧 `45` 维本体观测，按 `[t, t-1, ..., t-5]` 最新在前排列）；
+2. **脉冲时序状态估计器** `estimate_history()`：取最近 `history=5` 帧翻转为时间正序 `[t-4 -> t]`，流经 `estimator_layers=2` 层 `GRSN`，仅用最后一帧二值脉冲过单层 `Linear(64 -> 19)` 输出：
+   - `speed` `(B, 3)`：显式预测的机身线速度 $(\\hat{v}_x, \\hat{v}_y, \\hat{v}_z)$（用真实特权速度做 MSE 回归）；
+   - `latent` `(B, 16)`：单位球面归一化后的隐式地形/接触响应表征（与下一时刻后继观测通过 32 个原型向量 `prototypes` 做 Sinkhorn 最优传输互换预测 `swap_loss`，无需任何地形高程真值即可涌现台阶/斜坡感知！）；
+3. **梯度截断与策略控制** `actor_input()`：注意第 96 行的 `with torch.no_grad():`！估计器只靠辅助损失 `auxiliary_loss` 独立更新，不让早期嘈杂的 PPO 策略梯度倒灌破坏速度与地形表征；随后拼接 `[当前观测 45D, 估计速度 3D, 隐状态 16D] = 64D` 送入 `LIFActor` 输出 12 维关节目标！
+"""
 
 import copy
 
@@ -77,7 +92,7 @@ class SHIM(nn.Module):
                 obs_dim + 19, actions, actor_widths, population, ticks, effective_actor_norm,
                 output_norm=actor_output_norm, threshold=actor_threshold,
                 output_spike=actor_output_spike, readout_mode=actor_readout_mode,
-                surrogate=actor_surrogate,
+                surrogate=actor_surrogate, intra_feedback=actor_intra_feedback,
             )
         critic = []
         for inputs, outputs in zip((critic_dim, *critic_widths), critic_widths):
@@ -126,6 +141,21 @@ class SHIM(nn.Module):
         return successor[:, :self.obs_dim]
 
     def auxiliary_loss(self, obs, successor, swap_weight, estimator_stats="adapt", return_metrics=False):
+        """Compute joint velocity-regression MSE and Sinkhorn-balanced SwAV prototype swap loss.
+
+        Args:
+            obs: Flattened proprioceptive history `(B, (H+1) * obs_dim)`, newest frame first.
+            successor: Privileged next-step observation `(B, critic_dim)` providing ground-truth
+                base velocity at slice `[obs_dim : obs_dim + 3]` and successor proprioception.
+            swap_weight: Scalar weighting coefficient $\\lambda_{\\text{swap}}$ on the contrastive loss.
+            estimator_stats: Normalization mode passed to GRSN `CaReBN` layers (`"adapt"` or `"fixed"`).
+            return_metrics: If `True`, also returns prototype entropy and active prototype ratio.
+
+        --- [教学导读：监控指标怎么看是否发生表征坍缩（Collapse）？】 ---
+        - `velocity_loss`：机身三轴线速度预测 MSE，随训练应稳步下降至 `< 0.20`；
+        - `swap_loss`：32 个原型的交叉熵互换损失（Sinkhorn-Knopp 3 次迭代强制均匀分配防止全聚到同一个原型）；
+        - `prototype_entropy`：32 个原型的最大理论熵为 $\\ln(32) \\approx 3.4657$，训练日志中若保持在 `3.40 ~ 3.46` 且 `prototype_active_ratio == 1.0`，说明全部 32 个运动学/地形模式原型均健康激活、零坍缩！
+        """
         speed, latent = self.estimate_history(obs, estimator_stats)
         target = F.normalize(self.target(self._target_input(successor)), dim=-1)
         prototypes = F.normalize(self.prototypes, dim=-1)
@@ -178,10 +208,20 @@ class SHIM(nn.Module):
 
 
 def shim_spike_inputs(model):
+    """Return the set of `SHIM` submodule names receiving strictly binary `{0, 1}` spike tensors.
+
+    --- [教学导读] ---
+    供 `SynapticMeter` 统计能耗使用：
+    - `estimator.0.projection` 接收连续 45D 本体观测，属于稠密乘法（MAC），**不在** 此集合中；
+    - `estimator.1.projection`、所有 `forget`/`input_gate`、`estimate` 线性头，以及 `actor.layers.1..L` 均接收纯 `{0, 1}` 二值脉冲，全部按超低功耗稀疏累加（AC，0.9 pJ）精确计费！
+    """
     names = set()
     if hasattr(model.actor, "layers"):
         start = 0 if hasattr(model.actor, "encoder") else 1
         names.update(f"actor.layers.{index}" for index in range(start, len(model.actor.layers)))
+    recurrent = getattr(model.actor, "recurrent", None)
+    if recurrent is not None:
+        names.update(f"actor.recurrent.{index}" for index in range(len(recurrent)))
     names.add("estimate")
     for index, block in enumerate(model.estimator):
         if index:

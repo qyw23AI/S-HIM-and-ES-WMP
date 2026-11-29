@@ -94,6 +94,7 @@ class SHIMBaseCfg(BaseConfig):
         curriculum_init_y = None  # Initial lateral half-range (m/s).
         curriculum_step = 0.2  # Half-range increment (m/s).
         curriculum_threshold = 0.8  # Fraction of maximum tracking reward.
+        curriculum_stratify = False
 
     class init_state:
         pos = [0.0, 0.0, 0.42]  # x,y,z [m]
@@ -178,7 +179,6 @@ class SHIMBaseCfg(BaseConfig):
         delay = True
 
     class rewards:
-
         class scales:
             termination = -0.0
             tracking_lin_vel = 1.0
@@ -338,6 +338,13 @@ class SHIMBaseCfgPPO(BaseConfig):
         task_lerp = 0.0
         discr_lr = 0.0001
         discr_updates = 20
+        discr_weight_decay = 0.0
+        logit_reg = 0.0
+        target_scale = 1.0
+        grad_pen_mix = False
+        obs_noise_std = 0.0
+        mirror_symmetry = False
+        bidirectional = False
         batch_size = 1024
         replay_size = 1000000
         preload = 200000

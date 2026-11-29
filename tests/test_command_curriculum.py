@@ -6,7 +6,10 @@ from unittest.mock import Mock, patch
 import torch
 
 from graduation.paths import HIM
-from graduation.sim.himloco import configure_progressive_command_curriculum, make_blind_env
+from graduation.sim.himloco import (
+    configure_progressive_command_curriculum,
+    make_blind_env,
+)
 
 
 def make_core(num_envs=10, heading_command=True):
@@ -205,6 +208,24 @@ class CommandCurriculumTest(unittest.TestCase):
         self.assert_ranges(core, 1.2, 1.0)
         self.assertEqual(core.cfg.commands.max_curriculum, 1.5)
 
+    def test_stratified_curriculum_samples_and_evaluates_high_speed_across_terrain_columns(self):
+        core = make_core(num_envs=4096)
+        configure_progressive_command_curriculum(core, init_x=1.8, threshold=0.66, stratify=True)
+        ids = torch.arange(core.num_envs)
+        terrain_columns = torch.div(ids, core.num_envs / 20, rounding_mode="floor").long()
+        high_group = ids % 5 == 0
+        above_low_limit = core.commands[:, 0].abs() > 1.0
+        self.assertFalse(above_low_limit[~high_group].any())
+        self.assertTrue((torch.bincount(terrain_columns[above_low_limit], minlength=20) > 0).all())
+
+        tracking = core.episode_sums["tracking_lin_vel"]
+        tracking[high_group] = 0.0
+        core.update_command_curriculum(ids)
+        self.assert_ranges(core, 1.8, 1.0)
+        tracking[high_group] = 18.0
+        core.update_command_curriculum(ids)
+        self.assert_ranges(core, 2.0, 1.0)
+
     def test_factory_enables_curriculum_from_flag_or_named_task(self):
         modules = {
             "himloco_lab.adapter": SimpleNamespace(LegacyRunnerAdapter=Mock()),
@@ -239,6 +260,6 @@ class CommandCurriculumTest(unittest.TestCase):
         self.assert_ranges(legacy_env.core, 1.0, 1.0)
         self.assert_ranges(progressive_env.core, 0.2, 0.2)
         self.assert_ranges(named_env.core, 0.2, 0.2)
-        self.assertEqual(named_env.cfg.legacy.rewards.scales.tracking_lin_vel, 3.0)
+        self.assertEqual(named_env.cfg.legacy.rewards.scales.tracking_lin_vel, 2.0)
         self.assert_ranges(named_flat_env.core, 0.2, 0.0)
-        self.assertEqual(named_flat_env.cfg.legacy.rewards.scales.tracking_lin_vel, 3.0)
+        self.assertEqual(named_flat_env.cfg.legacy.rewards.scales.tracking_lin_vel, 2.0)

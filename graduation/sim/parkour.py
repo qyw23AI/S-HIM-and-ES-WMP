@@ -1,4 +1,8 @@
-"""A1 parkour lanes on the WMP heightfield and camera interfaces."""
+"""Procedural Unitree A1 parkour obstacle lanes (gaps, hurdles, high steps, ramps) on WMP heightfields.
+
+--- [教学导读] ---
+定义了四列经典跑酷障碍几何及第一道障碍精确 X 坐标 `FIRST_OBSTACLE_X`（供 `StopAndGo` 在障碍物前指定距离如 `1.6 m` 处精确触发急停测试）。
+"""
 import numpy as np
 
 from wmp_lab.heightfield import SubTerrain

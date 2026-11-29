@@ -1,4 +1,15 @@
-"""Evaluate WMP, Event-Spiking-WMP, ES-Parkour and S-HIM on one A1 course contract."""
+"""Unified visual obstacle-course, sensor-perturbation, Stop-and-Go, and synaptic energy benchmark.
+
+Evaluates `wmp` (dense DreamerV3 teacher), `event-spiking-wmp`, `es-parkour`, and `s-him`
+under an identical Unitree A1 course protocol (`protocol_version = 2`) with synchronized
+camera clocks, right-censored episode accounting, and dual-mode neuromorphic energy metering.
+
+--- [教学导读] ---
+本模块是总控仓的跨方法同场竞技台（由 `scripts/eval_visual.py` 启动）：
+- 支持测试标准混合地形（`--terrain mixed`）、极限跑酷赛道（`--terrain parkour`）、平地（`--terrain flat`）；
+- 支持一键开启 **Stop-and-Go 障碍前急停记忆测试**（如 `--pause-at 15 --pause-trigger-distance 1.6 --pause-steps 25 --stop-speed 0.15`）；
+- 支持注入延迟（`--delay-frames`）、降帧（`--frame-stride`）、模糊（`--blur`）及零状态记忆剥夺消融（`--memory-control zero-state`，直接证明 `GRSN` 记忆对越障的因果贡献！）。
+"""
 
 import json
 import random
@@ -124,7 +135,7 @@ def run(args):
                         active_pixels += int(event.sum())
                         visual = model.encode(event)
                     memory_input = torch.zeros_like(state) if args.memory_control == "zero-state" else state
-                    action, _, state = model(prop, visual, memory_input)
+                    action, _, state = model(prop, visual, memory_input, update_wm=due)
                 elif method == "es-parkour":
                     proprio = torch.cat((prop[:, :8], prop[:, 9:]), dim=1)
                     if due:

@@ -4,9 +4,9 @@ import unittest
 import torch
 from torch import nn
 
-from graduation.energy import SynapticMeter
-from graduation.es_wmp import EventSpikingWMP
-from graduation.events import event_frame
+from graduation.evaluation.energy import SynapticMeter
+from graduation.methods.es_wmp import EventSpikingWMP
+from graduation.sensors.events import event_frame
 
 
 class MeasurementTest(unittest.TestCase):

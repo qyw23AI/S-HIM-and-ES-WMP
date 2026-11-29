@@ -1,3 +1,6 @@
+# Standalone method repositories (each maintains its own independent Git history)
+/repos/
+
 # Python / IDE / OS
 __pycache__/
 *.py[cod]
@@ -8,6 +11,7 @@ __pycache__/
 .idea/
 .vscode/
 .DS_Store
+*.tmp
 
 # Training / simulation runtime caches & raw logs
 runs/

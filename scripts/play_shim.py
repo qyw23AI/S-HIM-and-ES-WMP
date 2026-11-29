@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Interactive GUI viewer and video/keyframe recorder for S-HIM and HIMLoco policies."""
+"""Interactive Isaac Lab GUI viewer and MP4 video recorder for trained S-HIM and HIMLoco policies."""
 
 import argparse
 from pathlib import Path

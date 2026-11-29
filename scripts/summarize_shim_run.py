@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarize key metrics across iterations from a blind.py run directory."""
+"""Parse and summarize iteration-level training telemetry (`console.log` / `validation.json`) from blind runs."""
 
 import ast
 import json

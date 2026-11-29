@@ -1,4 +1,8 @@
-"""Translate nested task defaults to the benchmark CLI namespaces."""
+"""Precedence-preserving CLI override parser binding nested task configs to benchmark scripts.
+
+--- [教学导读] ---
+保证配置优先级严格满足：**命令行显式传入参数 > `--preset` / `--task` 任务预设 > 基础默认值**。
+"""
 
 from . import class_to_dict
 from .base.s_him_base_config import BlindBenchCfgPPO, SHIMBaseCfg
@@ -34,6 +38,7 @@ def blind_defaults(cfg, train, *, smoke=False):
         "cmd_curriculum_max_x": None if smoke else commands.max_curriculum,
         "cmd_curriculum_step": commands.curriculum_step,
         "cmd_curriculum_threshold": commands.curriculum_threshold,
+        "cmd_curriculum_stratify": commands.curriculum_stratify,
         "estimator_width": train["estimator"]["width"],
         "estimator_layers": train["estimator"]["layers"],
         "lr_schedule": train["algorithm"]["schedule"],
@@ -60,6 +65,8 @@ def configure_blind_cli(parser, argv=None):
     baseline = SHIMBaseCfg()
     smoke = blind_defaults(baseline, class_to_dict(BlindBenchCfgPPO()), smoke=True)
     args = parse_overrides(parser, smoke, argv)
+    if args.checkpoint and (hasattr(args, "grsn_threshold") or hasattr(args, "grsn_bias")):
+        parser.error("GRSN tuning requires a fresh S-HIM GRSN run")
     if args.task is None:
         if args.method is None:
             parser.error("method is required when --task is omitted")
@@ -73,9 +80,13 @@ def configure_blind_cli(parser, argv=None):
                 "actor_type", "actor_norm", "actor_readout_mode", "actor_surrogate", "actor_threshold",
                 "ticks", "actor_widths", "freeze_aux_estimator_stats", "balanced_calibration", "calibration_interval",
                 "separate_grad_clip", "log_std_lr_scale", "actor_weight_decay", "paper_training",
-                "ppo_rollout_features",
+                "ppo_rollout_features", "actor_intra_feedback", "grsn_threshold", "target_mode",
             ):
                 defaults[name] = smoke[name]
+        if getattr(args, "actor_type", defaults["actor_type"]) == "elu":
+            defaults["actor_intra_feedback"] = False
+        if getattr(args, "estimator", defaults["estimator"]) == "lif":
+            defaults["grsn_threshold"] = None
         if args.method not in ("s-him", "himloco"):
             defaults["lr_schedule"] = smoke["lr_schedule"]
         if args.eval:

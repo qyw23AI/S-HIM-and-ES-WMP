@@ -1,4 +1,13 @@
-"""Synchronized camera sampling and controlled observation perturbations."""
+"""Synchronized depth-buffer sampling, frame-delay queue, spatial blur, and event-camera wrapper.
+
+--- [教学导读] ---
+【相机时钟与延迟/模糊鲁棒性评测机制】
+1. **双缓冲对齐**（`_sample` 第 36 行）：WMP 教师在原论文训练时读取的是 `depth_buffer[:, -2]`（固有 1 帧渲染延迟），而事件相机实时捕捉最新帧 `index = -1`；
+2. **人工故障注入（用于论文抗干扰鲁棒性实验）**：
+   - `delay_frames`：通过定长双端队列 `deque(maxlen=delay_frames + 1)` 精确模拟传输延迟（0、1、2 帧延迟）；
+   - `blur`：奇数核均值池化模拟镜头失焦或运动模糊；
+3. **跨回合污染隔离**（`reset(done)`）：一旦某环境摔倒重置，立即将其历史缓存帧标记为 `step = -1`（无效），防止把上一回合摔倒前的画面与新回合出生点画面差分出满屏假事件！
+"""
 
 from collections import deque
 from dataclasses import dataclass
