@@ -11,6 +11,90 @@
 
 ---
 
+## S-HIM 当前主架构与 Go2 迁移
+
+![S-HIM 网络架构](docs/s-him-architecture.svg)
+
+[可编辑 draw.io 架构图](docs/s-him-architecture.drawio)
+
+网络总装位于 [policy.py](graduation/methods/s_him/policy.py)，GRSN 位于
+[neurons.py](graduation/snn/neurons.py)，动作网络位于
+[population_actor.py](graduation/snn/population_actor.py)，主配置位于
+[s_him_rough_cmdcur_config.py](graduation/legacy/s_him/s_him_rough_cmdcur_config.py)。
+
+每帧45维本体观测由指令3、角速度3、重力投影3、关节角12、关节速度12和上一动作12组成。
+最新在前保存6帧，估计器翻转为从旧到新的顺序。两层64宽GRSN使用CaReBN、阈值0.70，
+读取最后一帧脉冲，经64→19线性头得到3维速度与16维单位范数latent。
+Actor拼接当前45维观测、速度和latent，输入共64维。当前训练配置关闭额外12维跟踪误差输入。
+旧76维权重继续按保存的模型配置加载。
+
+Actor隐藏层为256/128，8个微步，默认隐藏层反馈关闭，D6保留隐藏层反馈。
+末层60个NLIF单元对微步膜电位取均值，经12组、每组5单元的读出输出12维连续动作，
+按默认关节角加0.25倍动作产生PD目标。Actor每次调用清零微步状态。
+估计器每次重算历史窗口，PPO梯度在估计器输出处截断；估计器由速度MSE与32原型SwAV更新。
+训练期特权Critic为512/256/128，输入238维。AMP判别器提供额外风格奖励，部署只保留估计器和Actor。
+
+主配置默认关闭净空奖励；楼梯/越障方向使用 `l1_dual` 双目标净空：平地抬脚 0.08 m，
+前方台阶只需再高 0.03 m 的余量，总需求硬上限 0.20 m（避免旧前瞻把 12/16 cm 台阶
+叠成 25/30 cm 的不可达要求）。原 `l1_lookahead` 已删除。原D2/D6任务名继续用于兼容历史入口，
+新启动的同名任务配置已调整，复现实验应读取历史记录和检查点中的配置。
+
+### S-HIM 主线基线（`s_him_a1_rough_cmdcur`）
+
+下表是当前代码的**默认值**，也是论文主表应使用的配置；改任何一项都需要同步更新这一节与单测。
+
+| 类别 | 当前默认 |
+| :--- | :--- |
+| 地形 | `rough` 五类 `[0.1, 0.2, 0.3, 0.3, 0.1]`（2/4/6/6/2 列），`10 × 20`，`max_init_terrain_level=5`，`curriculum_climb_bonus=0.0` |
+| 速度课程 | `init_x=0.2, init_y=0.2`，`max=2.0/1.0`，`step=0.2`，`threshold=0.70`，`stratify=True`，`resampling_time=15 s`，无 `hold` |
+| 奖励目标 | `base_height_target=0.30`；`swing_clearance_target=0.10`、`step_margin=0.03`、`max_height=0.20`；`clearance_height_target=-0.2` |
+| 策略 | `NLIF`、`actor_norm=none`、`rect`、`threshold=0.5`、`ticks=8`、`widths=256/128`、`intra_feedback=False`、`max_action_std=0.55` |
+| 估计器 | 6 帧 × 45 维、`width=64`、2 层 `GRSN`、`threshold=0.70`、`target_mode=himloco`、冻结辅助统计 + 每 5 轮均衡校准 |
+| 算法 | `lr=8e-4`、`lr_min=5e-5`、`max_lr=8e-4`、`desired_kl=0.045`、`entropy=0.003`、`epochs=5`、`mini_batches=4`、`max_grad_norm=5.0` |
+| AMP | `a1_procedural_omni` + `wmp30`、`coef=0.75`、`task_lerp=0.0`、判别器 `512/256`、`lr=3e-5`、`updates=2`、`obs_noise=0.02` |
+
+奖励权重（`rewards.scales`）：
+
+| 项 | 权重 | 说明 |
+| :--- | ---: | :--- |
+| `tracking_lin_vel` / `tracking_ang_vel` | `+1.5 / +0.7` | 任务总分 2.2，速度/偏航 ≈ 2:1 |
+| `lin_vel_z` / `ang_vel_xy` | `-1.5 / -0.03` | 不压制爬楼垂向速度 |
+| `orientation` / `base_height` | `-0.2 / -1.0` | 机身姿态与 0.30 m 站高 |
+| `dof_acc` / `joint_power` | `-1e-7 / -1e-5` | 防抖与能耗 |
+| `action_rate` / `smoothness` | `-0.008 / -0.01` | 一阶/二阶防抖（7.8 Hz 抖动复盘后恢复） |
+| `stand_still` | `-0.35` | 仅 `||cmd_xy||<0.1` 时惩罚关节偏离默认 |
+| `foot_clearance` | `0.0` | 旧机身系有偏置项，已关闭 |
+| `swing_clearance` | `0.0` | 主线关闭；D2/D3/D6 用 `l1_dual`（-1.0） |
+| `stumble` / `collision` | `0.0 / 0.0` | 对齐原版 |
+
+> **B0 是新一轮中长训的实验基线，不是当前主线默认；本轮使用 Go2。** 已实现为独立任务
+> `s_him_go2_b0_reflex_climb` / `himloco_go2_b0_reflex_climb`（A1 版本保留作参考）：
+> 共享 Go2 本体与 `go2_procedural_omni` AMP，叠加 `intra_feedback=True`、`l1_dual` 净空
+> （0.08/0.03/0.20）、`stumble=-0.5`、`lin_vel_z/base_height=-0.5`、15 s 重采样、
+> `init=1.0/0.5`、`curriculum_climb_bonus=1.0`、关闭 12 维 `q_err`、`desired_kl=0.07`、
+> `entropy=0.002`；ANN 用固定 lr=8e-4 避免上游 KL 下限 1e-5 的塌陷。
+> 完整门控与变体见 [`docs/S-HIM-B0首轮中长训计划_2026-11-30.md`](docs/S-HIM-B0首轮中长训计划_2026-11-30.md)。
+
+Go2 任务为 `s_him_go2_rough`（S-HIM）与 `himloco_go2_amp_rough`（HIMLoco ANN 基线），
+AMP 预设为 `go2_procedural_omni`：在 `graduation/rl/amp.py` 中依据本地 Unitree Go2 URDF
+以髋偏置 0.1934/0.0465 m、髋侧向连杆 0.0955 m、大小腿各 0.213 m 重算 IK 与关节速度。
+合成参考为全向对角小跑，运动学自洽性已由 IK↔FK 往返（<1e-7）与关节限位检查保证。
+Go2 目标机身高度与 AMP 参考站高统一为 0.30 m（宇树官方 0.25 m 对应高度奖励默认关闭）。
+**执行器、出生高度与奖励已按 A1 主线对齐**：KP/KD=40/1.0、`hip_reduction=1.0`、
+`action_scale=0.25`、`decimation=4`、出生高度 0.42 m、`swing_clearance=0.0`（目标 0.10 m）、
+`self_collisions=1`（关闭自碰撞），使两本体只在几何与关节限幅上不同。
+宇树官方 20/0.5、0.34 m 与 0.25 m 的原始记录保留在迁移文档中，便于真机回查。
+资产预处理会从缓存副本移除 `imu`/`radar`/8 个 `*_calflower*` 共 10 个零质量叶链接。
+[宇树官方Go2配置](https://github.com/unitreerobotics/unitree_rl_gym/blob/main/legged_gym/envs/go2/go2_config.py)。
+Go2 的零 GPU sim2sim 评测：`scripts/eval_shim_mujoco.py --robot go2 --checkpoint ... --terrain stairs`。
+AMP 参考的动力学回放：`scripts/eval_shim_mujoco.py --robot go2 --validate-amp`（11/11 clip 力矩不饱和；开环 PD 因缺少重力前馈下沉 3.4~6.2 cm，详见迁移文档 2.1 节）。
+
+宇树官方代码已作为子模块拉取至 `third_party/upstream/unitree_rl_gym`，固定版本见 `docs/sources.json`。
+
+[Go2其余待确认对齐项](docs/Go2迁移待确认.md)
+
+---
+
 ## 📚 核心学习与实验文档导航（建议按序阅读）
 
 | 阅读阶段 | 文档链接 | 核心内容与用途 |

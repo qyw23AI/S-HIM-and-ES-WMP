@@ -58,7 +58,8 @@ def run(args):
                              "critic_widths", "actor_output_norm", "actor_type", "actor_norm", "actor_threshold",
                              "actor_output_spike", "actor_readout_mode", "actor_surrogate",
                              "en_mean_range", "en_std", "freeze_encoder", "actor_intra_feedback",
-                             "swap_temperature", "swap_reduction", "target_mode")
+                             "swap_temperature", "swap_reduction", "target_mode", "multiscale_beta",
+                             "dual_spike_trace_readout", "actor_proprio_error")
         policy_cfg = defaults["policy"]
         ppo_cfg = defaults["algorithm"]
         epochs = ppo_cfg["num_learning_epochs"]
@@ -73,6 +74,11 @@ def run(args):
         args.actor_output_spike = getattr(args, "actor_output_spike", args.actor_readout_mode == "spike")
         max_log_std = math.log(float(args.max_action_std)) if args.max_action_std else 2.0
         checkpoint = torch.load(args.checkpoint, map_location=args.device, weights_only=True) if args.checkpoint else None
+        if checkpoint and checkpoint.get("robot", env.core.cfg.asset.name) != env.core.cfg.asset.name:
+            raise ValueError("Checkpoint robot does not match the selected training task")
+        if checkpoint and checkpoint.get("joint_names", list(env.core.dof_names)) != list(env.core.dof_names):
+            raise ValueError("Checkpoint joint ordering does not match the selected robot")
+
         if checkpoint and args.method == "s-him":
             for key, val in checkpoint.get("model_config", {}).items():
                 setattr(args, key, val)
@@ -111,7 +117,10 @@ def run(args):
                          en_mean_range=args.en_mean_range,
                          en_std=args.en_std,
                          freeze_encoder=args.freeze_encoder,
-                         actor_intra_feedback=args.actor_intra_feedback).to(args.device)
+                         actor_intra_feedback=args.actor_intra_feedback,
+                         multiscale_beta=args.multiscale_beta,
+                         dual_spike_trace_readout=args.dual_spike_trace_readout,
+                         actor_proprio_error=args.actor_proprio_error).to(args.device)
             with torch.no_grad():
                 model.log_std.fill_(math.log(policy_cfg["init_noise_std"]))
             if hasattr(model.actor, "static_projection"):
@@ -128,6 +137,8 @@ def run(args):
         if shim:
             aux_params = [*model.estimator.parameters(), *model.estimate.parameters(),
                           *model.target.parameters(), model.prototypes]
+            if model.estimate_trace is not None:
+                aux_params.extend(model.estimate_trace.parameters())
             ppo_params = [*model.actor.parameters(), *model.critic.parameters(), model.log_std]
         elif rma:
             aux_params = list(model.upstream.adaptation_module.parameters())
@@ -273,14 +284,15 @@ def run(args):
         def history_observation(observation, previous=None, reset_ids=None):
             frames = observation.reshape(args.num_envs, -1, width)
             clean = frames[:, :1].clone()
+            count = max(frames.shape[1], args.history) if shim else frames.shape[1]
             if args.imu_noise:
                 gyro = clean[:, :, 3:6]
                 gyro.add_((torch.rand(gyro.shape, device=gyro.device, dtype=gyro.dtype, generator=noise_source) * 2 - 1) * args.imu_noise)
             if previous is None:
-                return clean.expand(-1, frames.shape[1], -1).flatten(1).contiguous()
-            older = previous.reshape_as(frames)[:, :-1]
+                return clean.expand(-1, count, -1).flatten(1).contiguous()
+            older = previous.reshape(args.num_envs, count, width)[:, :-1]
             result = torch.cat((clean, older), dim=1)
-            result[reset_ids] = clean[reset_ids].expand(-1, frames.shape[1], -1)
+            result[reset_ids] = clean[reset_ids].expand(-1, count, -1)
             return result.flatten(1)
 
         obs = history_observation(obs)
@@ -309,6 +321,8 @@ def run(args):
                             "aux_optimizer": aux_optimizer.state_dict() if aux_optimizer else None,
                             "iteration": iteration,
                             "model_config": {key: getattr(args, key) for key in model_config_keys} if shim else {}}
+            state["robot"] = env.core.cfg.asset.name
+            state["joint_names"] = list(env.core.dof_names)
             if amp_enabled:
                 state["amp"] = {
                     "discriminator": amp_disc.state_dict(),
@@ -635,6 +649,7 @@ def run(args):
                         use_clipped_value_loss=ppo_cfg["use_clipped_value_loss"],
                         old_mu=flatten(old_mu), old_sigma=flatten(old_sigma),
                         desired_kl=args.desired_kl if args.lr_schedule == "adaptive" else None,
+                        lr_min=args.lr_min,
                         lr_max=args.max_lr,
                         max_grad_norm=args.max_grad_norm,
                         separate_grad_clip=args.separate_grad_clip,

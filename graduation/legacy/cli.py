@@ -49,11 +49,16 @@ def blind_defaults(cfg, train, *, smoke=False):
                    "actor_output_norm actor_output_bias_offset max_action_std"),
         ("estimator", "estimator normalization history swap_weight swap_temperature swap_reduction target_mode "
                       "freeze_aux_estimator_stats balanced_calibration calibration_interval grsn_threshold grsn_bias"),
-        ("algorithm", "learning_rate aux_learning_rate desired_kl max_lr max_grad_norm separate_grad_clip "
+        ("algorithm", "learning_rate aux_learning_rate desired_kl lr_min max_lr max_grad_norm separate_grad_clip "
                       "log_std_lr_scale actor_weight_decay entropy_coef paper_training ppo_rollout_features"),
         ("runner", "checkpoint_interval diagnostics_interval"),
     ):
         defaults.update({name: train[group][name] for name in fields.split()})
+    defaults.update(
+        multiscale_beta=train["estimator"].get("multiscale_beta", False),
+        dual_spike_trace_readout=train["estimator"].get("dual_spike_trace_readout", False),
+        actor_proprio_error=train["policy"].get("actor_proprio_error", False),
+    )
     defaults.update({"amp" if name == "enabled" else f"amp_{name}": value for name, value in train["amp"].items()})
     return defaults
 
@@ -75,7 +80,7 @@ def configure_blind_cli(parser, argv=None):
         cfg, train = load_config(args.task)
         args.method = args.method or train["policy"]["method"]
         defaults = blind_defaults(cfg, train)
-        if args.method != "s-him" and train["policy"]["method"] == "s-him":
+        if args.method != "s-him":
             for name in (
                 "actor_type", "actor_norm", "actor_readout_mode", "actor_surrogate", "actor_threshold",
                 "ticks", "actor_widths", "freeze_aux_estimator_stats", "balanced_calibration", "calibration_interval",

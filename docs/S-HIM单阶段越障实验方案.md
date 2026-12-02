@@ -25,6 +25,10 @@
 > - 但全维度解包与生物力学探针锁定三大待突破短板：① **上楼梯子项 `StairsUp (cols 6–11) = 3.565`**（其余四类地形 `5.79~6.26` 均满级），高台阶未通关全因无主动抬脚（`foot_clearance=0`）踢撞立面诱发侧向偏航脱出（`lateral_exit`）；② **前腿同相半兔跳（`corr(FL,FR) = +0.75~+0.85`）**，源于 2 片段 `a1_diagonal` 在无正则大判别器下饱和至 `D=(-0.992)` 死区（`amp_r=0.020/s`）；③ **速度课程卡在 `[-0.8, 0.8]`**（前 20% 环境全在斜坡列，后 80% 含全部上楼梯列）。
 > - 正式确定 **`L5_shim_nlif_rough_multispeed_4096`** 升级配置（不引入任何原版没有的手工步态项，待指令开训）：① **公平对齐轻量架构（方案 A，零新增参数、`~226 nJ` 保住 ~5 倍节能优势）**：`history=6`（对齐原版满 `120 ms` 6 帧）、`estimator_width=64`、`grsn_threshold=0.70`、`target_mode="himloco"`（对齐原版无指令泄露对比目标）、`actor_intra_feedback=False`；② **跨 20 列模 5 分层速度课程**（`stratify=True, threshold=0.70`）；③ **9 片段全速域纯对角动捕集 `a1_diagonal_multispeed` + 防饱和正则化判别器（`[512,256], lr=3e-5, updates=2, wd=1e-4, logit_reg=0.05, target_scale=0.8, grad_pen_mix=True, obs_noise_std=0.02, mirror_symmetry=True, bidirectional=True, coef=1.0`）**；④ **奖励配比再平衡与摆动抬脚开启**：`tracking_lin_vel=2.0`、`tracking_ang_vel=1.0`（维持 `2 : 1` 速度/偏航比，压低正激励上限使 `AMP` 与姿态正则占比跃升）、`lin_vel_z=-1.5`、`orientation=-0.2`、`foot_clearance=-0.01`。
 
+> **2026-11-29 21:55 `L6` 复盘归档与 `L7` 启动记录（高频抖动 + 支撑脚偏置根因 -> 无偏置单边抬腿 + 恢复防抖）**：
+> - `L6` 在 `Iter ≈1945` 主动终止并归档为 `runs/s-him-long/L6_aborted_jitter_lowlift`。其四足相位已收敛标准对角小跑、AMP 判别器健康（`D_exp=+0.36, D_pol=-0.35`），但 MuJoCo + FFT 实测到两个明确问题：① 动作主频 **`7.80 Hz`**、**`79.4%`** 能量 ≥ 5 Hz、二阶抖动 `smoothness raw = 6.050`（理想 `2.5 Hz` 小跑仅 `0.471`，**12.8×**），根源是 `action_rate=0.0, smoothness=0.0, dof_acc=-5e-8` 过松；② 平地抬脚仅 **`2.9~4.1 cm`**，卡在 `8 cm` 立面前，而旧 `foot_clearance` 用机身系高度平方，**`88.2%`** 惩罚落在支撑脚，`0.30 m` 直立 `10 cm` 高抬腿比 `0.26 m` 蹲姿 `3 cm` 碎步多挨 **`3.2×`** 罚分，越调大越蹲。
+> - `L7` 修正（详见第六节）：总仓新增 `_reward_swing_clearance`（世界系地形相对 + 单边截断 + 足速门控，`target=0.10 m`，超目标零惩罚、支撑脚零偏置），关闭旧 `foot_clearance`，恢复 `action_rate=-0.008`、`smoothness=-0.01`、`dof_acc=-1.0e-7`；任务总分 `3.0→2.2`，`stand_still=-0.35`、AMP `reward_coef=0.75` 同步缩放。三套配置（NLIF / Spike / HIMLoco-ANN）逐项 100% 对齐。
+
 ---
 
 ## 一、核心目标与严格约束
@@ -107,3 +111,121 @@
 2. **部署融合一致性与 45 nm 能耗测量**：验证 `check_and_export`（`fusion_max_error <= 1e-5`），通过 `bench_blind.py --eval --energy` 统计 S-HIM 与 `HIMLoco + AMP` 的脉冲率、AC/MAC 次数与能耗比；
 3. **可视化步态与相位相关性留证**：通过 GUI `scripts/play_shim.py` 录制平地、`0.12 m / 0.16 m` 高台阶与复杂粗糙地形的 MP4 与关键帧对比图，并计算纯平地四腿相位互相关确认纯正对角小跑；
 4. **单元测试回归**：`/home/qyw/miniconda3/envs/himloco/bin/python -m unittest discover -s tests -v` 全部通过。
+
+---
+
+## 六、`L6` 频谱/公式复盘与 `L7` 定稿配置（2026-11-29）
+
+### 6.1 `L6` 复盘：步态收敛成功，但两个问题由奖励项亲手造成
+
+`L6_shim_nlif_rough_procedural_4096`（现归档为 `runs/s-him-long/L6_aborted_jitter_lowlift`，终止于 `Iter ≈1945`）在切换全向程序化对角小跑库 `a1_procedural_omni` 后，四足相位已收敛为标准对角小跑、AMP 判别器非常健康（`D_exp = +0.36`、`D_pol = -0.35`），说明**步态库与判别器不是瓶颈**。MuJoCo 闭环 + FFT 实测锁定两个明确问题：
+
+1. **高频抖动（缺少防抖正则）**：`L6` 把 `action_rate = 0.0`、`smoothness = 0.0` 全部关闭，`dof_acc` 只留 `-5e-8`。
+   - `L6@1750` 动作主频 **`7.80 Hz`**，且 **`79.4%`** 能量落在 ≥ 5 Hz 频段；
+   - 二阶抖动 `smoothness raw = 6.050`，而理想 `2.5 Hz` 小跑仅 `0.471`，**相差 12.8×**。
+   - 物理直觉：AMP 只约束“单帧姿态像小跑”，并不约束“相邻帧之间不能抖”，缺少一阶/二阶差分惩罚时策略会用高频微振去凑速度追踪与生存奖励。
+2. **不敢抬腿（旧净空项有支撑脚偏置）**：平地四足抬脚仅 **`2.9~4.1 cm`**，卡在 `8 cm` 楼梯立面前。
+   - 旧 `himloco_lab/logic.py` 的 `_reward_foot_clearance` 公式为
+     `Σ (foot_z_body - (-0.20))² · |v_xy_body|`，用**机身系**高度乘以机身系足端速度；
+   - 实测 **`88.2%`** 的惩罚落在支撑脚上；`0.30 m` 直立 + `10 cm` 高抬腿反而比 `0.26 m` 蹲姿 + `3 cm` 碎步多挨 **`3.2×`** 罚分。也就是说，**调大旧项只会把策略压得更蹲、更碎步**，不可能换来高抬腿。
+
+### 6.2 `L7` 修正：无偏置单边抬腿项 + 恢复防抖正则
+
+**(a) 新增总仓自有奖励 `_reward_swing_clearance`（不修改 `MyHIMLoco` 源码）**，定义在 `graduation/sim/himloco.py`：
+
+```python
+# 世界系地形相对净空（减去 A1 足端球半径 2 cm）
+feet_h   = clamp(self._get_feet_heights() - 0.02, min=0.0)
+target   = cfg.rewards.swing_clearance_target            # L7 = 0.10 m
+shortfall= clamp(target - feet_h, min=0.0)               # 单边截断：抬够 = 0
+v_xy     = clamp(|feet_vel[:, :, :2]|, max=3.0)          # 世界系水平足速
+raw      = Σ_f shortfall² · v_xy                         # 恒非负，乘 -4.0 后才是惩罚
+```
+
+三条防偏置性质：① 支撑脚 `v_xy ≈ 0`，无论站多低都返回 `0`；② 抬过 `0.10 m` 后 `shortfall = 0`，抬更高零惩罚、永不刷正分；③ 世界系 + 地形相对，机身姿态/站高不再耦合进惩罚。
+
+**挂载时序**：`HIMCore.__init__` 末尾即调用 `_prepare_reward_function()`（删除 0 权重项 → 非零权重统一 `× dt` → `getattr` 绑定 → 分配 `episode_sums`）。因此 `make_blind_env()` 在 `HIMLabEnv(cfg)` 构造**之前**调用 `install_swing_clearance_reward(HIMCore, HIMFieldCore)`，把函数挂到类上，让旧逻辑原封不动完成 `dt` 缩放契约；旧配置 `swing_clearance = 0.0` 会被自动剔除，历史实验零影响。
+
+**(b) `L7` 三套配置（S-HIM NLIF / S-HIM Spike / HIMLoco+AMP B1）逐项 100% 对齐**：
+
+| 项目 | `L6` | `L7` | 理由 |
+| :--- | :--- | :--- | :--- |
+| `tracking_lin_vel` | 2.0 | **1.5** | 任务总分 `3.0 → 2.2`，降低正激励上限 |
+| `tracking_ang_vel` | 1.0 | **0.7** | 保持 `1.5 : 0.7 ≈ 2 : 1` 速度/偏航比 |
+| `lin_vel_z` | -1.5 | -1.5 | 不压制上楼垂向爬升 |
+| `ang_vel_xy` | -0.03 | -0.03 | — |
+| `orientation` | -0.2 | -0.2 | 对齐原版 |
+| `base_height` | -1.0 | -1.0 | 保持 `0.30 m` 站高 |
+| `foot_clearance` | -0.05 | **0.0** | 关闭有支撑脚偏置的旧公式 |
+| `swing_clearance` | — | **-4.0** | 新增世界系单边抬腿项（`target=0.10 m`） |
+| `smoothness` | 0.0 | **-0.01** | 恢复原版二阶防抖，对 `7.8 Hz` 抖动 `12.8×` 压制 |
+| `action_rate` | 0.0 | **-0.008** | 恢复一阶防抖 |
+| `dof_acc` | -5e-8 | **-1.0e-7** | 恢复 2×（仍比原版 `-2.5e-7` 轻 2.5×） |
+| `joint_power` | -5e-6 | **-1.0e-5** | 恢复 2×（仍比原版 `-2e-5` 轻 2×） |
+| `stumble` / `collision` | 0.0 | 0.0 | 对齐原版 |
+| `stand_still` | -0.5 | **-0.35** | 随 `2.2/3.0` 同步缩放 |
+| `amp.reward_coef` | 1.0 | **0.75** | 随 `2.2/3.0` 缩放，AMP/Task ≈ 28% |
+
+AMP 其余超参完全不变：`motion_set="a1_procedural_omni"`、`obs_mode="joint24"`、`task_lerp=0.0`、`discr_widths=[512, 256]`、`discr_lr=3e-5`、`discr_updates=2`、`discr_weight_decay=1e-4`、`logit_reg=0.05`、`target_scale=0.8`、`grad_pen_mix=True`、`obs_noise_std=0.02`、`mirror_symmetry=False`、`bidirectional=False`。
+
+**(c) `L7` 启动命令（`systemd-run --user --scope` + `MALLOC_ARENA_MAX=2` 防 `systemd-oomd` 误杀）**：
+
+```bash
+cd "/home/qyw/Graduation project" && mkdir -p runs/s-him-long/L7_shim_nlif_rough_swing_4096 && set -o pipefail && \
+systemd-run --user --scope env MALLOC_ARENA_MAX=2 OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 PYTHONUNBUFFERED=1 \
+  /home/qyw/miniconda3/envs/himloco/bin/python scripts/bench_blind.py s-him \
+  --task s_him_a1_rough_cmdcur --num-envs 4096 --steps 100 --seed 1 --iterations 5000 --headless \
+  --out runs/s-him-long/L7_shim_nlif_rough_swing_4096 2>&1 | tee runs/s-him-long/L7_shim_nlif_rough_swing_4096/train.log
+```
+
+**(d) `L7` 早检判据（`model_000500.pt` / `model_001000.pt`，零显存 MuJoCo 实测）**：
+- 动作主频由 `7.80 Hz` 降至 **`2.5~3.5 Hz`**，≥5 Hz 能量占比显著下降；
+- 平地四足 `p95` 抬脚高度突破 **`7~10 cm`**；
+- `8 cm / 12 cm` 楼梯攀爬与 `StairsUp (cols 6–11)` 显著超越 `L6` 同期（`L6@1000: StairsUp = 1.049`）。
+
+**(e) `L7` 巡检与早检自动化（已挂接，均为零 GPU / 零 `PyTorch` 主体）**：
+
+| 组件 | 路径 | 作用 |
+| :--- | :--- | :--- |
+| 零依赖检查器 | `runs/s-him-long/L7_shim_nlif_rough_swing_4096/inspect_l7.py` | 仅用 `/usr/bin/python3` 标准库（实测峰值 `RSS = 14.2 MB`），zip/pickle 裸解析 `model_*.pt`，输出五类子地形等级（含 `StairsUp cols 6–11`）、奖励反演、`L6` 同期对照与 `WATCHDOG` 判决 |
+| 30 分钟巡检循环 | `runs/.../watch_loop.sh` | 每 `1800 s` 追加写入 `inspect.log`；停滞规则仅在 `terrain_level < 4.0` 生效，突破 `4.0` 后打印 `RELEASED` 解除早停；`plateau` 规则另加 `level < 3.5` 安全护栏；连续两次违约才 `SIGINT` |
+| 检查点实测守护 | `runs/.../analysis/eval_watch.sh` → `analysis/l7_mujoco_eval.log` | 等 `model_000500.pt` / `model_001000.pt` 写稳后，用 `trackerlab_amp`（MuJoCo 3.16，`CUDA_VISIBLE_DEVICES=""`）自动跑平地频谱 + `8 cm/12 cm` 楼梯，输出 `ACTION_SPECTRUM`（主频、≥5 Hz 能量比）与四足 `p95` 抬脚高度 |
+| 频谱分析器 | `runs/.../analysis/play_shim_mujoco_l7.py` | 在 `play_shim_mujoco.py` 基础上加入平地动作 FFT（50 Hz 控制率）；用 `L6@1750` 复测得到 `dominant = 7.14 Hz`、`≥5 Hz = 80.2%`、`p95` 抬脚 `1.8~4.1 cm`，与 L6 复盘结论（`7.80 Hz / 79.4% / 2.9~4.1 cm`）一致，验证分析器可信 |
+
+
+### 6.3 `2026-11-30` 净空模式修正：删除“前瞻叠加”，改用 `l1_dual`
+
+复盘发现旧 `swing_clearance_mode="l1_lookahead"` 把“参考地面”换成前方 12 cm 内最高踏面，却仍用 `target=0.115 m` 作为抬脚高度，等价于要求 `12 cm` 台阶抬 `23.5 cm`、`16 cm` 台阶抬 `29.5 cm`——这已接近 A1 关节限位下的极限折叠姿态，远离小跑流形。现删除该模式，改为双目标：
+
+```python
+# 1) 平地抬脚：相对脚下地面抬 target（0.08 m，足心约 10 cm）
+# 2) 越障余量：前方 0/6/12 cm 最高踏面只再高 step_margin（0.03 m）
+step_up  = clamp(surface_ahead - terrain_below, min=0)
+required = clamp(max(target, step_up + step_margin), max=0.20)
+shortfall = clamp(required - (foot_z - terrain_below - 0.02), min=0)
+raw = sum(shortfall * clamp(|v_xy|, max=3.0))
+```
+
+对应配置项：`swing_clearance_mode="l1_dual"`、`swing_clearance_target=0.08`、`swing_clearance_step_margin=0.03`、`swing_clearance_max_height=0.20`。效果（净空，足心再加 2 cm）：平地 8 cm、8 cm 台阶 11 cm、12 cm 台阶 15 cm、16 cm 台阶 19 cm（均 ≤ 20 cm 上限），且只在接近立面时才抬高，不再要求全程 25 cm 高抬腿。
+
+### 6.3 L7 第 1000 轮验收与 L8 机身速度观测对照（2026-11-30）
+
+L7 第 1000 轮上楼梯子地形平均等级 **1.3051**，低于 **1.60**。训练用 SIGINT 停止，归档至 `runs/s-him-long/L7b_aborted_stairs_gate_iter1001/`。同期 MuJoCo 平地主频 **3.41 Hz**，≥5 Hz 能量 **14.1%**，两组对角足相关 **+0.962 / +0.795**。四足离地高度 p95 为 **3.58–5.88 cm**，8 cm 与 12 cm 均未登上第一级。足端完整摆动向前 **7.9–10.7 cm**，当前参考专家约 **13.5 cm**。
+
+L8 将 NLIF、Spike、HIMLoco ANN 的 AMP 观测由 `joint24` 改为 `wmp30`，加入三维机身线速度与三维角速度，使判别器可结合关节运动和机身运动。保持专家数据、速度课程、奖励权重、网络和初始化种子一致，使用 4096 环境从零训练 1000 轮。第 500、1000 轮复查抬脚高度、前摆、频谱及 8/12 cm 楼梯，并以第 1000 轮 **StairsUp ≥1.60** 判定。L7 的低速原地状态仍有风格分数，这为改变 AMP 观测提供试验依据，当前结果无法单独归因于判别器或脉冲策略。
+
+### 6.4 课程修正：垂直爬升计入地形晋级（`curriculum_climb_bonus`）
+
+原版地形课程只用**水平位移**判定：`distance > terrain_length/2 = 4 m` 晋级、`distance < 0.5·||cmd||·20 s` 降级，完全不看高度。金字塔楼梯从中心 3 m 平台向外 8 级 × 0.31 m，中心到本格边界恰好 ≈ 4 m；上楼梯要爬完 8 级（约 1.1~1.8 m 高）才刚好到线，因此“爬得越好、越容易被判走得太少”，这就是 `StairsUp` 长期落后于 `StairsDown` 的结构性原因之一。
+
+新增可选配置（默认 0 = 完全保持原版行为）：
+
+```python
+class terrain:
+    curriculum_climb_bonus = 0.0   # 有效进度 = 水平位移 + bonus × max(0, Δz - 0.30)
+```
+
+- 晋级与降级都使用同一“有效进度”，爬了台阶就不会因为水平距离略短被降级；
+- 平地环境 `Δz ≈ 0.30`（目标站高）被扣掉，增量≈0，不受影响；
+- 命令行：`--terrain-climb-bonus 1.0`（1 m 爬升折算 1 m 水平位移）；
+- S-HIM 与 HIMLoco 基线必须使用同一开关，论文中作为“课程适配”单独说明。

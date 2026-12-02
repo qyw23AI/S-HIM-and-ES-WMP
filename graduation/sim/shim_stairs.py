@@ -28,7 +28,7 @@ def make_stair_env(args):
     from himloco_lab.terrain.rough import Terrain
     from himloco_lab.terrain.heightfield import SubTerrain
 
-    from graduation.legacy.s_him.evaluation_config import SHIMA1StairEvalCfg
+    from graduation.legacy.s_him.evaluation_config import SHIMA1StairEvalCfg, configure_eval_robot
 
     class StairTerrain(Terrain):
         def make_terrain(self, choice, difficulty):
@@ -53,10 +53,12 @@ def make_stair_env(args):
             self.pre_reset_position = self.core.root_states[:, :3].clone()
             return terminated, timeout
 
-    legacy = SHIMA1StairEvalCfg()
+    legacy = configure_eval_robot(SHIMA1StairEvalCfg(), getattr(args, "robot", "a1"))
     legacy.env.num_envs = args.num_envs
     legacy.terrain.num_cols = min(args.num_envs, 8)
     legacy.terrain.terrain_factory = StairTerrain
+    from graduation.sim.himloco import prepare_blind_asset
+    prepare_blind_asset(legacy)
     cfg = make_env_cfg(legacy, 4, args.device)
     cfg.seed = args.seed
     env = StairEnv(cfg)

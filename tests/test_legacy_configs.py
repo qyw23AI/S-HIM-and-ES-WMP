@@ -12,6 +12,7 @@ from graduation.legacy import TASKS, class_to_dict, list_tasks, load_config
 from graduation.legacy.base.s_him_base_config import SHIMBaseCfg, SHIMBaseCfgPPO
 from graduation.legacy.es_wmp.es_wmp_config import ESWMPA1ParkourCfg, ESWMPA1ParkourStrictCfg
 from graduation.paths import HIM, ROOT, WMP
+from graduation.sim.himloco import _reward_swing_clearance, install_swing_clearance_reward
 from graduation.sim.wmp import make_visual_env
 from scripts.bench_parkour import parse_args as parse_parkour
 from scripts.train_event_wmp import parse_args as parse_wmp
@@ -64,6 +65,11 @@ for task in list_tasks():
         for name in ("progressive_curriculum", "curriculum_init_x", "curriculum_init_y",
                      "curriculum_step", "curriculum_threshold", "curriculum_stratify"):
             del actual["commands"][name]
+        del actual["terrain"]["curriculum_climb_bonus"]
+
+        # [教学] 这两项是 S-HIM 在 L7 新增的扩展奖励，上游原版没有，比较前先剔除。
+        del actual["rewards"]["scales"]["swing_clearance"], actual["rewards"]["swing_clearance_target"]
+        del actual["rewards"]["swing_clearance_step_margin"], actual["rewards"]["swing_clearance_max_height"]
         self.assertEqual(actual, expected)
         original_train = class_to_dict(upstream.A1RoughCfgPPO())
         train = class_to_dict(SHIMBaseCfgPPO())
@@ -93,7 +99,25 @@ for task in list_tasks():
             "s_him_a1_spike_rough_cmdcur": "s_him_spike_rough_cmdcur_config",
             "himloco_a1_amp_rough_cmdcur": "himloco_ann_rough_cmdcur_config",
         }
-        self.assertEqual(set(TASKS), blind_modules.keys() | {
+        go2_modules = {
+            "s_him_go2_rough": "s_him_rough_cmdcur_config",
+            "himloco_go2_amp_rough": "s_him_rough_cmdcur_config",
+        }
+        b0_modules = {
+            "s_him_a1_b0_reflex_climb": "s_him_rough_cmdcur_config",
+            "himloco_a1_b0_reflex_climb": "s_him_rough_cmdcur_config",
+            "s_him_go2_b0_reflex_climb": "s_him_rough_cmdcur_config",
+            "himloco_go2_b0_reflex_climb": "s_him_rough_cmdcur_config",
+            "s_him_go2_b0_h8": "s_him_rough_cmdcur_config",
+            "himloco_go2_b0_h8": "s_him_rough_cmdcur_config",
+            "s_him_go2_b0_h12": "s_him_rough_cmdcur_config",
+            "himloco_go2_b0_h12": "s_him_rough_cmdcur_config",
+            "s_him_go2_b0_stairs40": "s_him_rough_cmdcur_config",
+            "himloco_go2_b0_stairs40": "s_him_rough_cmdcur_config",
+            "s_him_go2_b0_swing09": "s_him_rough_cmdcur_config",
+        }
+        self.assertEqual({task for task in TASKS if not task.startswith("s_him_a1_d")},
+                         blind_modules.keys() | go2_modules.keys() | b0_modules.keys() | {
             "es_wmp_a1_mixed", "es_wmp_a1_flat", "es_wmp_a1_parkour",
             "es_wmp_a1_parkour_soft", "es_wmp_a1_parkour_strict",
         })
@@ -108,6 +132,61 @@ for task in list_tasks():
                 self.assertEqual(ppo_cls.__module__, cls.__module__)
                 self.assertEqual(cls.__bases__, (SHIMBaseCfg,))
                 self.assertEqual(ppo_cls.__bases__, (SHIMBaseCfgPPO,))
+        for task, module_name in go2_modules.items():
+            with self.subTest(task=task):
+                cfg, _ = load_config(task)
+                cls = type(cfg)
+                self.assertEqual(cls.__module__, f"graduation.legacy.s_him.{module_name}")
+                module = importlib.import_module(cls.__module__)
+                ppo_cls = getattr(module, f"{cls.__name__}PPO")
+                self.assertTrue(issubclass(cls, SHIMBaseCfg))
+                self.assertTrue(issubclass(ppo_cls, SHIMBaseCfgPPO))
+                self.assertEqual(cfg.asset.name, "go2")
+        for task, module_name in b0_modules.items():
+            with self.subTest(task=task):
+                cfg, _ = load_config(task)
+                cls = type(cfg)
+                self.assertEqual(cls.__module__, f"graduation.legacy.s_him.{module_name}")
+                module = importlib.import_module(cls.__module__)
+                ppo_cls = getattr(module, f"{cls.__name__}PPO")
+                self.assertTrue(issubclass(cls, SHIMBaseCfg))
+                self.assertTrue(issubclass(ppo_cls, SHIMBaseCfgPPO))
+                # B0 training contract.
+                self.assertEqual(cfg.asset.name, "go2" if "go2" in task else "a1")
+                self.assertEqual(cfg.commands.resampling_time, 15.0)
+                self.assertEqual((cfg.commands.curriculum_init_x, cfg.commands.curriculum_init_y), (1.0, 0.5))
+                self.assertEqual(cfg.terrain.curriculum_climb_bonus, 1.0)
+                self.assertEqual(cfg.rewards.swing_clearance_mode, "l1_dual")
+                if "swing09" not in task:
+                    self.assertEqual(cfg.rewards.swing_clearance_target, 0.08)
+                    self.assertEqual(cfg.rewards.scales.swing_clearance, -1.0)
+                self.assertEqual(cfg.rewards.scales.stumble, -0.5)
+
+    def test_go2_b0_variants_change_only_the_declared_variable(self):
+        base, base_train = load_config("s_him_go2_b0_reflex_climb")
+        for task, obs, history in (("s_him_go2_b0_h8", 360, 8), ("s_him_go2_b0_h12", 540, 12)):
+            for prefix in ("s_him", "himloco"):
+                with self.subTest(task=f"{prefix}_{task[6:]}"):
+                    cfg, train = load_config(f"{prefix}_{task[6:]}")
+                    self.assertEqual(cfg.env.num_observations, obs)
+                    self.assertEqual(train["estimator"]["history"], history)
+                    self.assertEqual(cfg.terrain.terrain_proportions, base.terrain.terrain_proportions)
+                    self.assertEqual(cfg.rewards.scales.stumble, base.rewards.scales.stumble)
+                    self.assertEqual(train["algorithm"]["schedule"],
+                                     "adaptive" if prefix == "s_him" else "fixed")
+        with self.subTest(task="s_him_go2_b0_swing09"):
+            cfg, _ = load_config("s_him_go2_b0_swing09")
+            self.assertEqual(cfg.rewards.swing_clearance_target, 0.09)
+            self.assertEqual(cfg.rewards.scales.swing_clearance, -1.5)
+            self.assertEqual(cfg.rewards.swing_clearance_max_height, 0.20)
+        for prefix in ("s_him", "himloco"):
+            with self.subTest(task=f"{prefix}_go2_b0_stairs40"):
+                cfg, train = load_config(f"{prefix}_go2_b0_stairs40")
+                self.assertEqual(cfg.terrain.terrain_proportions, [0.1, 0.2, 0.4, 0.2, 0.1])
+                self.assertEqual(cfg.env.num_observations, base.env.num_observations)
+                self.assertEqual(train["estimator"]["history"], base_train["estimator"]["history"])
+                self.assertEqual(cfg.rewards.swing_clearance_target, 0.08)
+                self.assertEqual(cfg.commands.resampling_time, 15.0)
 
     def test_rough_command_curriculum_and_matching_training_defaults(self):
         cfg, train = load_config("s_him_a1_rough_cmdcur")
@@ -120,26 +199,28 @@ for task in list_tasks():
         self.assertEqual(cfg.commands.ranges.lin_vel_y, [-1.0, 1.0])
         self.assertEqual((cfg.commands.curriculum_step, cfg.commands.curriculum_threshold), (0.2, 0.70))
         self.assertEqual(cfg.rewards.base_height_target, 0.30)
+        self.assertEqual(cfg.rewards.swing_clearance_target, 0.10)
         self.assertEqual(cfg.rewards.clearance_height_target, SHIMBaseCfg().rewards.clearance_height_target)
         self.assertEqual(class_to_dict(cfg.rewards.scales), dict(
             class_to_dict(SHIMBaseCfg().rewards.scales),
-            tracking_lin_vel=2.0, tracking_ang_vel=1.0, lin_vel_z=-1.5, ang_vel_xy=-0.03,
-            orientation=-0.2, dof_acc=-5e-8, joint_power=-5e-6, base_height=-1.0,
-            foot_clearance=-0.05, action_rate=0.0, smoothness=0.0, stumble=0.0, collision=0.0, stand_still=-0.5,
+            tracking_lin_vel=1.5, tracking_ang_vel=0.7, lin_vel_z=-1.5, ang_vel_xy=-0.03,
+            orientation=-0.2, dof_acc=-1.0e-7, joint_power=-1.0e-5, base_height=-1.0,
+            foot_clearance=0.0, swing_clearance=0.0, action_rate=-0.008, smoothness=-0.01,
+            stumble=0.0, collision=0.0, stand_still=-0.35,
         ))
         self.assertEqual(class_to_dict(cfg), class_to_dict(spike))
         self.assertEqual(class_to_dict(cfg), class_to_dict(ann))
         self.assertEqual(spike_train, dict(train, policy=dict(train["policy"], actor_readout_mode="spike")))
         base_train = class_to_dict(SHIMBaseCfgPPO())
         self.assertEqual(train["amp"], dict(
-            base_train["amp"], enabled=True, motion_set="a1_procedural_omni", obs_mode="joint24",
-            reward_coef=1.0, task_lerp=0.0, discr_widths=[512, 256], discr_lr=3e-5, discr_updates=2,
+            base_train["amp"], enabled=True, motion_set="a1_procedural_omni", obs_mode="wmp30",
+            reward_coef=0.75, task_lerp=0.0, discr_widths=[512, 256], discr_lr=3e-5, discr_updates=2,
             discr_weight_decay=1e-4, logit_reg=0.05, target_scale=0.8, grad_pen_mix=True,
             obs_noise_std=0.02, mirror_symmetry=False, bidirectional=False,
         ))
         shared_algorithm = dict(
-            learning_rate=8e-4, aux_learning_rate=3e-4, desired_kl=0.045, max_lr=8e-4,
-            max_grad_norm=5.0, entropy_coef=0.003,
+            learning_rate=8e-4, aux_learning_rate=3e-4, desired_kl=0.045, lr_min=5e-5,
+            max_lr=8e-4, max_grad_norm=5.0, entropy_coef=0.003,
         )
         self.assertEqual({name: train["algorithm"][name] for name in shared_algorithm}, shared_algorithm)
         self.assertEqual(ann_train, dict(
@@ -148,6 +229,32 @@ for task in list_tasks():
             estimator=base_train["estimator"],
             algorithm=dict(base_train["algorithm"], **shared_algorithm),
         ))
+
+    def test_go2_task_is_aligned_with_the_a1_main_line(self):
+        """Go2 must differ from A1 only by geometry and joint limits, not by actuators or rewards."""
+        a1, a1_train = load_config("s_him_a1_rough_cmdcur")
+        go2, go2_train = load_config("s_him_go2_rough")
+        ann, ann_train = load_config("himloco_go2_amp_rough")
+        self.assertEqual(go2.asset.name, "go2")
+        self.assertEqual(go2.asset.self_collisions, a1.asset.self_collisions)
+        for name in ("control_type", "action_scale", "decimation", "hip_reduction"):
+            self.assertEqual(getattr(go2.control, name), getattr(a1.control, name), name)
+        self.assertEqual(class_to_dict(go2.control.stiffness), class_to_dict(a1.control.stiffness))
+        self.assertEqual(class_to_dict(go2.control.damping), class_to_dict(a1.control.damping))
+        self.assertEqual(go2.init_state.pos, a1.init_state.pos)
+        self.assertEqual(class_to_dict(go2.init_state.default_joint_angles),
+                         class_to_dict(a1.init_state.default_joint_angles))
+        self.assertEqual(go2.rewards.base_height_target, 0.30)
+        self.assertEqual(go2.rewards.swing_clearance_target, a1.rewards.swing_clearance_target)
+        self.assertEqual(go2.rewards.scales.swing_clearance, a1.rewards.scales.swing_clearance)
+        self.assertEqual(class_to_dict(go2.rewards.scales), class_to_dict(a1.rewards.scales))
+        self.assertEqual(class_to_dict(go2), class_to_dict(ann))
+        self.assertEqual(go2_train["amp"]["motion_set"], "go2_procedural_omni")
+        self.assertEqual(go2_train["amp"]["obs_mode"], a1_train["amp"]["obs_mode"])
+        self.assertEqual(go2_train["amp"]["reward_coef"], a1_train["amp"]["reward_coef"])
+        self.assertEqual(go2_train["policy"]["actor_hidden_dims"], a1_train["policy"]["actor_hidden_dims"])
+        self.assertEqual(go2_train["policy"]["actor_widths"], a1_train["policy"]["actor_widths"])
+        self.assertEqual(ann_train["policy"]["method"], "himloco")
 
     def test_parkour_strict_inherits_layout_and_changes_only_three_scales(self):
         cfg, _ = load_config("es_wmp_a1_parkour_strict")
@@ -174,6 +281,73 @@ for task in list_tasks():
         self.assertEqual(cfg.terrain.mesh_type, "trimesh")
         visual, _ = load_config("es_wmp_a1_mixed", num_envs=7)
         self.assertEqual((visual.env.num_envs, visual.depth.camera_num_envs), (7, 7))
+
+
+class SwingClearanceRewardTest(unittest.TestCase):
+    """Unit tests for the unbiased single-sided swing-foot clearance reward.
+
+    --- [教学导读] ---
+    这三个用例分别锁定新奖励的三条防偏置性质：支撑脚零偏置、超过目标零惩罚、
+    未抬够且水平移动时才有显著正 raw 值（乘以 -4.0 后为负惩罚）。
+    """
+
+    @staticmethod
+    def _core(heights, velocities, target=0.10):
+        import torch
+
+        rewards = SimpleNamespace(swing_clearance_target=target)
+        return SimpleNamespace(
+            cfg=SimpleNamespace(rewards=rewards),
+            feet_vel=torch.tensor([velocities], dtype=torch.float32),
+            _get_feet_heights=lambda: torch.tensor([heights], dtype=torch.float32),
+        )
+
+    def test_base_config_keeps_the_new_term_disabled_by_default(self):
+        self.assertEqual(SHIMBaseCfg().rewards.scales.swing_clearance, 0.0)
+        self.assertEqual(SHIMBaseCfg().rewards.swing_clearance_target, 0.10)
+        self.assertEqual(SHIMBaseCfg().rewards.swing_clearance_step_margin, 0.03)
+        self.assertEqual(SHIMBaseCfg().rewards.swing_clearance_max_height, 0.20)
+
+    def test_stair_directions_use_the_capped_dual_clearance(self):
+        for task in ("s_him_a1_d2_lookahead_l1_swing", "s_him_a1_d3_climb_unshackle_airtime",
+                     "s_him_a1_d6_reflex_synergy_allstar"):
+            with self.subTest(task=task):
+                cfg, _ = load_config(task)
+                self.assertEqual(cfg.rewards.swing_clearance_mode, "l1_dual")
+                self.assertEqual(cfg.rewards.swing_clearance_target, 0.08)
+                self.assertEqual(cfg.rewards.swing_clearance_step_margin, 0.03)
+                self.assertEqual(cfg.rewards.swing_clearance_max_height, 0.20)
+                self.assertLess(cfg.rewards.scales.swing_clearance, 0.0)
+
+    def test_stance_feet_contribute_zero_at_any_height(self):
+        # Zero world-frame horizontal speed means a planted foot, even in a deep crouch.
+        core = self._core([0.30, 0.32, 0.02, 0.01], [[0.0, 0.0, 0.0]] * 4)
+        self.assertEqual(float(_reward_swing_clearance(core)), 0.0)
+
+    def test_feet_above_the_target_are_never_penalized(self):
+        core = self._core([0.16, 0.16, 0.16, 0.16],
+                          [[1.5, 0.0, 0.0], [1.2, 0.0, 0.0], [0.8, 0.0, 0.0], [2.0, 0.0, 0.0]])
+        self.assertEqual(float(_reward_swing_clearance(core)), 0.0)
+
+    def test_low_moving_foot_yields_a_large_positive_raw_term(self):
+        # Only the 3 cm foot moves horizontally; its radius-corrected clearance is 1 cm,
+        # so raw = (0.10 - (0.03 - 0.02))^2 * 1.0 = 0.0081.
+        core = self._core([0.03, 0.30, 0.30, 0.30],
+                          [[1.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+        raw = float(_reward_swing_clearance(core))
+        self.assertAlmostEqual(raw, 0.0081, places=6)
+        self.assertLess(raw * -4.0, -0.03)
+        # The 3 m/s speed clamp keeps a single foot's penalty bounded.
+        fast = self._core([0.03, 0.30, 0.30, 0.30],
+                          [[5.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+        self.assertAlmostEqual(float(_reward_swing_clearance(fast)), 0.0081 * 3.0, places=6)
+
+    def test_installer_attaches_the_reward_to_the_core_class(self):
+        class DummyCore:
+            pass
+
+        install_swing_clearance_reward(DummyCore)
+        self.assertIs(DummyCore._reward_swing_clearance, _reward_swing_clearance)
 
 
 class LegacyTaskEntryPointTest(unittest.TestCase):

@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -23,6 +24,8 @@ from graduation.rl.amp import (
     extract_him_amp_observations,
     resolve_amp_motion_files,
     synthesize_a1_procedural_omni,
+    synthesize_a1_procedural_stair_omni,
+    synthesize_go2_procedural_omni,
 )
 
 
@@ -44,6 +47,46 @@ class _DummyCore:
 
 
 class AmpAndFeedbackTests(unittest.TestCase):
+    def test_go2_geometry_height_and_named_amp_order(self):
+        feet = a1_foot_positions_base(torch.zeros(1, 12), robot="go2").reshape(4, 3)
+        torch.testing.assert_close(feet, torch.tensor([
+            [0.1934, 0.1420, -0.426], [0.1934, -0.1420, -0.426],
+            [-0.1934, 0.1420, -0.426], [-0.1934, -0.1420, -0.426],
+        ]))
+        q = torch.arange(12, dtype=torch.float32).reshape(1, 12)
+        core = _DummyCore(q, q + 20, torch.zeros(1, 3), torch.zeros(1, 3), torch.tensor([0.30]))
+        core.dof_names = [f"{leg}_{joint}_joint" for leg in ("FL", "FR", "RL", "RR")
+                          for joint in ("hip", "thigh", "calf")]
+        torch.testing.assert_close(extract_him_amp_observations(core, "joint24"),
+                                   torch.cat((q, q + 20), dim=1))
+        for _, _, _, frames in synthesize_go2_procedural_omni():
+            self.assertTrue((abs(frames[:, 2] - 0.30) < 1e-6).all())
+            torch.testing.assert_close(
+                a1_foot_positions_base(torch.tensor(frames[:, 7:19]), robot="go2"),
+                torch.tensor(frames[:, 19:31]), atol=1e-6, rtol=1e-5)
+
+    def test_go2_asset_preparation_removes_massless_leaf_links(self):
+        """Every collision-bearing Go2 body must keep a strictly positive mass."""
+        from graduation.legacy import load_config
+        from graduation.sim.himloco import prepare_blind_asset
+
+        cfg, _ = load_config("s_him_go2_rough")
+        if not Path(cfg.asset.file).is_file():
+            self.skipTest("Go2 URDF submodule is not vendored in this repository")
+        prepare_blind_asset(cfg)
+        root = ET.parse(cfg.asset.file).getroot()
+        names = {link.get("name") for link in root.findall("link")}
+        self.assertTrue({"base", "FL_calf", "FL_foot", "RR_foot"} <= names)
+        self.assertFalse(names & {"imu", "radar"})
+        for leg in ("FL", "FR", "RL", "RR"):
+            self.assertNotIn(f"{leg}_calflower", names)
+            self.assertNotIn(f"{leg}_calflower1", names)
+        for link in root.findall("link"):
+            mass = link.find("inertial/mass")
+            self.assertIsNotNone(mass, f"missing inertia: {link.get('name')}")
+            self.assertGreater(float(mass.get("value")), 0.0, link.get("name"))
+        self.assertTrue(all(str(mesh.get("filename")).startswith("/") for mesh in root.iter("mesh")))
+
     def test_a1_fk_and_terminal_hook_match_mocap_ordering(self):
         trot0 = AMP_A1_MOTIONS / "trot0.txt"
         self.assertTrue(trot0.is_file())
@@ -183,6 +226,21 @@ class AmpAndFeedbackTests(unittest.TestCase):
         state, successor = next(iter(dataset.sample_minibatches(1, 16)))
         self.assertEqual(state.shape, (16, 24))
         self.assertEqual(successor.shape, (16, 24))
+
+    def test_procedural_stairs_supply_reachable_ascending_and_descending_amp_transitions(self):
+        clips = synthesize_a1_procedural_stair_omni()
+        for name, _, _, frames in clips:
+            if name.startswith("stair_"):
+                q = torch.from_numpy(frames[:, 7:19])
+                torch.testing.assert_close(a1_foot_positions_base(q), torch.from_numpy(frames[:, 19:31]),
+                                           atol=1e-5, rtol=0)
+        files, order = resolve_amp_motion_files("a1_procedural_stair_omni")
+        dataset = AmpMotionDataset(files, preload_transitions=128, leg_order=order, obs_mode="wmp30", seed=4)
+        state, successor = next(dataset.sample_minibatches(1, 128))
+        self.assertEqual(successor.shape, (128, 30))
+        self.assertGreater(float(state[:, 14].max()), 0.10)
+        self.assertLess(float(state[:, 14].min()), -0.10)
+        self.assertGreater(float(state[:, 15:17].abs().max()), 0.10)
 
     def test_diagonal_omni_observation_layouts_match_policy_channels(self):
         files, order = resolve_amp_motion_files("a1_diagonal_omni")

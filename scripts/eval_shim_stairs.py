@@ -67,7 +67,7 @@ def run(args):
             return obs
 
         frame = observe(obs)
-        history = frame[:, None].repeat(1, obs.shape[1] // width, 1)
+        history = frame[:, None].repeat(1, max(obs.shape[1] // width, getattr(policy, "history", 0)), 1)
         with torch.no_grad():
             if args.diagnostics:
                 from graduation.evaluation.energy import SynapticMeter
@@ -139,6 +139,7 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--method", choices=("s-him", "himloco"), default="s-him")
+    parser.add_argument("--robot", choices=("a1", "go2"), default="a1")
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--num-envs", type=int, default=32)

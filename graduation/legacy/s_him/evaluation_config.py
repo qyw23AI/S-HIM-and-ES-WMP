@@ -41,3 +41,25 @@ class SHIMA1FlatEvalCfg(SHIMBaseCfg):
         mesh_type = "plane"
         curriculum = False
         reset_xy_jitter = 0.0
+
+
+def configure_eval_robot(legacy, robot="a1"):
+    """Apply the training robot contract to an existing evaluation layout.
+
+    --- [教学导读] ---
+    评测保留固定地形与无随机重置，仅替换资产、PD、动作倍率和站高。
+    Go2与A1按各自URDF关节名映射；禁止用A1资产评测Go2权重。
+    """
+    from copy import deepcopy
+    from .s_him_rough_cmdcur_config import SHIMGo2RoughCfg
+
+    if robot == "go2":
+        go2 = SHIMGo2RoughCfg()
+        legacy.asset = deepcopy(go2.asset)
+        legacy.control = deepcopy(go2.control)
+        legacy.init_state.default_joint_angles = deepcopy(go2.init_state.default_joint_angles)
+        legacy.init_state.pos = list(go2.init_state.pos)
+        legacy.rewards.base_height_target = go2.rewards.base_height_target
+    elif robot != "a1":
+        raise ValueError(f"Unsupported evaluation robot: {robot}")
+    return legacy

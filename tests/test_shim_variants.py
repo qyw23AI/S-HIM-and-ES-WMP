@@ -6,11 +6,25 @@ import unittest
 import torch
 
 from graduation.methods.s_him.export import check_and_export
-from graduation.methods.s_him.policy import SHIM
+from graduation.methods.s_him.policy import SHIM, shim_spike_inputs
+from graduation.evaluation.energy import SynapticMeter
 from graduation.rl.ppo import ppo_update, returns
 
 
 class SHIMVariantsTest(unittest.TestCase):
+    def test_multiscale_trace_and_reflex_run_with_strict_spike_meter(self):
+        policy = SHIM(45, 238, 12, history=12, estimator_width=128, multiscale_beta=True,
+                      dual_spike_trace_readout=True, actor_intra_feedback=True, actor_proprio_error=True)
+        obs = torch.randn(2, 12 * 45)
+        features = policy.actor_input(obs)
+        torch.testing.assert_close(features[:, -12:], 0.25 * obs[:, 33:45] - obs[:, 9:21])
+        with SynapticMeter(policy, spike_inputs=shim_spike_inputs(policy)) as meter:
+            self.assertEqual(policy(obs).shape, (2, 12))
+        self.assertGreater(meter.rows["estimate_trace"]["sites"], 0)
+        _, latent = policy.estimate_history(obs)
+        latent[:, 0].sum().backward()
+        self.assertIsNotNone(policy.estimate_trace.weight.grad)
+
     def test_backward_compatible_checkpoint_and_output_norm_fusion(self):
         torch.manual_seed(11)
         legacy = SHIM(45, 238, 12, grsn_threshold=0.6, critic_widths=(512, 256, 128))

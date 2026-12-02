@@ -5,6 +5,7 @@ from contextlib import redirect_stderr
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from graduation.legacy import load_config
 from scripts.bench_blind import parse_args
 
 
@@ -16,6 +17,44 @@ class BenchBlindCLITest(unittest.TestCase):
 
     def parse_max_lr(self, value, *extra_args):
         return self.parse("s-him", "--max-lr", value, *extra_args)
+
+    def test_go2_task_selects_robot_amp_and_64_input_policy(self):
+        cfg, train = load_config("s_him_go2_rough")
+        args = self.parse("--task", "s_him_go2_rough")
+        self.assertEqual(cfg.asset.name, "go2")
+        # Actuators, spawn height and rewards are aligned with the A1 main line.
+        self.assertEqual((cfg.control.stiffness["joint"], cfg.control.damping["joint"]), (40.0, 1.0))
+        self.assertEqual(cfg.control.hip_reduction, 1.0)
+        self.assertEqual(cfg.asset.self_collisions, 1)
+        self.assertEqual(cfg.init_state.pos, [0.0, 0.0, 0.42])
+        self.assertEqual(cfg.rewards.base_height_target, 0.30)
+        self.assertEqual(args.amp_motion_set, "go2_procedural_omni")
+        self.assertFalse(args.actor_proprio_error)
+        self.assertEqual((args.history, cfg.env.num_one_step_observations), (6, 45))
+        _, baseline = load_config("himloco_go2_amp_rough")
+        self.assertEqual(baseline["policy"]["method"], "himloco")
+        self.assertEqual(baseline["amp"], train["amp"])
+
+    def test_six_directions_keep_tracking_scales_and_expose_model_variants(self):
+        names = (
+            "d1_amp_stair30", "d2_lookahead_l1_swing", "d3_climb_unshackle_airtime",
+            "d4_curriculum_outbound", "d5_long_multiscale_shim", "d6_reflex_synergy_allstar",
+        )
+        for direction in names:
+            with self.subTest(direction=direction):
+                task = "s_him_a1_" + direction
+                cfg, _ = load_config(task)
+                scales = cfg.rewards.scales
+                self.assertEqual((scales.tracking_lin_vel, scales.tracking_ang_vel, scales.stand_still),
+                                 (1.5, 0.7, -0.35))
+                args = self.parse("--task", task)
+                self.assertEqual(args.amp_obs_mode, "wmp30")
+                if direction.startswith("d5"):
+                    self.assertEqual((args.history, args.estimator_width), (12, 128))
+                    self.assertTrue(args.multiscale_beta and args.dual_spike_trace_readout)
+                if direction.startswith("d6"):
+                    self.assertTrue(args.actor_intra_feedback)
+                    self.assertFalse(args.actor_proprio_error)
 
     def test_named_tasks_apply_training_defaults_and_preserve_overrides(self):
         for task, method, readout in (
@@ -39,7 +78,7 @@ class BenchBlindCLITest(unittest.TestCase):
                 self.assertTrue(args.amp)
                 self.assertEqual((args.amp_motion_set, args.amp_obs_mode, args.amp_reward_coef, args.amp_task_lerp,
                                   args.amp_discr_lr, args.amp_discr_updates),
-                                 ("a1_procedural_omni", "joint24", 1.0, 0.0, 3e-5, 2))
+                                 ("a1_procedural_omni", "wmp30", 0.75, 0.0, 3e-5, 2))
                 self.assertEqual((args.amp_discr_widths, args.amp_discr_weight_decay, args.amp_logit_reg),
                                  ([512, 256], 1e-4, 0.05))
                 self.assertEqual((args.amp_target_scale, args.amp_grad_pen_mix, args.amp_obs_noise_std,

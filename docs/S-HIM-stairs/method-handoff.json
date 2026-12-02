@@ -1,0 +1,269 @@
+{
+  "schema_version": "method-design.v1",
+  "persistence": "local_only",
+  "direction_id": "shim-blind-ascent",
+  "revision": "2026-11-30",
+  "user_idea": "检验 SNN 奖励适配与隐式响应/连续动作瓶颈",
+  "direction_decision": "局部微调，保留单阶段和纯本体推理",
+  "outline_changes": [
+    "按接触事件分析奖励",
+    "按响应时延检验表征与动作",
+    "按阶高和失败方式评价"
+  ],
+  "sources": [
+    {
+      "id": "F",
+      "title": "Fully Spiking Neural Network for Legged Robots",
+      "identifier": "https://arxiv.org/abs/2310.05022",
+      "version": "v3",
+      "anchors": [
+        "II-D/E, III-B, Fig. 4"
+      ],
+      "read_level": "fulltext",
+      "zotero_key": "KBW3HN6C",
+      "pdf_key": "MX575FYP"
+    },
+    {
+      "id": "H",
+      "title": "Astrocyte Regulated Neuromorphic Central Pattern Generator Control of Legged Robotic Locomotion",
+      "identifier": "https://arxiv.org/abs/2312.15805",
+      "version": "v4",
+      "anchors": [
+        "Eqs. 9–11, supplementary Table I"
+      ],
+      "read_level": "fulltext",
+      "zotero_key": "CN7YKUR7",
+      "pdf_key": "9MD9G2M7"
+    },
+    {
+      "id": "J",
+      "title": "Concurrent Training of a Control Policy and a State Estimator for Dynamic and Robust Legged Locomotion",
+      "identifier": "https://arxiv.org/abs/2202.05481",
+      "version": "v2",
+      "anchors": [
+        "Tables I/II, Fig. 2, Network Architecture"
+      ],
+      "read_level": "fulltext",
+      "zotero_key": "NP8APX4Z",
+      "pdf_key": "HZ4Y2F6T"
+    },
+    {
+      "id": "D",
+      "title": "DreamWaQ: Learning Robust Quadrupedal Locomotion With Implicit Terrain Imagination via Deep Reinforcement Learning",
+      "identifier": "https://arxiv.org/abs/2301.10602",
+      "version": "v2",
+      "anchors": [
+        "Table I, Fig. 2, Eq. 5"
+      ],
+      "read_level": "fulltext",
+      "zotero_key": "ZD2SG6MA",
+      "pdf_key": "25GZ3IAF"
+    },
+    {
+      "id": "L",
+      "title": "Online Reward-Based Training of Spiking Central Pattern Generator for Hexapod Locomotion",
+      "identifier": "https://doi.org/10.1109/VLSI-SOC46417.2020.9344100",
+      "version": "2020 author-hosted PDF",
+      "anchors": [
+        "Sec. II, Fig. 2"
+      ],
+      "read_level": "fulltext",
+      "zotero_key": "GYZ2X792",
+      "pdf_key": "VWYFDXR5"
+    }
+  ],
+  "schemes": [
+    {
+      "id": "A",
+      "title": "碰阶窗口奖励",
+      "status": "provisional",
+      "mechanism": "修正足速趋零时的奖励权重",
+      "difference": "仅改任务反馈",
+      "algorithm": "r = -w [h* - h]+ max(v,v_min)，仅碰阶短窗",
+      "inference": "原 50 Hz 盲走策略，训练事件状态按回合清零",
+      "evaluation": "同起点 8/12/16 cm 完赛与承重，记录侧出、停滞和平地回归",
+      "budget": "4096×100×1000 交互/训练格，约 2.6 GPU 小时，冻结探针另计",
+      "risks": [
+        "立面和支撑接触混淆"
+      ],
+      "steps": [
+        {
+          "id": "A1",
+          "stage": "冻结诊断后做在策 PPO",
+          "operation": "修正足速趋零时的奖励权重；冻结诊断后做在策 PPO",
+          "inputs": "摆动期立面接触与下一稳定承重",
+          "outputs": "逐步净空缺口、水平足速与加权回报",
+          "objective": "r = -w [h* - h]+ max(v,v_min)，仅碰阶短窗",
+          "updates": "原策略 PPO 与原辅助更新，固定 AMP/课程",
+          "initialization": "诊断复用历史检查点，正式对照采用配对种子从头训练",
+          "schedule": "先做事件对齐诊断，门控及参数校准细节见正文同编号步骤",
+          "validation": "失败窗足速与净空项贡献一起衰减，且 12 cm 稳定承重率提高",
+          "provenance": "proposed",
+          "source_refs": [
+            {
+              "source_id": "D",
+              "locator": "Table I, Fig. 2, Eq. 5",
+              "supports": "净空误差按水平足速加权",
+              "transfer": "加碰阶掩码与下界"
+            }
+          ],
+          "gap": "原文尚未验证本设计在 A1 高台阶上的效果",
+          "test": "失败窗足速与净空项贡献一起衰减，且 12 cm 稳定承重率提高"
+        },
+        {
+          "id": "A2",
+          "stage": "独立备选",
+          "operation": "修正足速趋零时的奖励权重；独立备选",
+          "inputs": "顶面承重与机体推进",
+          "outputs": "每足每级一次事件回报",
+          "objective": "r = b I(首次稳定承重且推进)",
+          "updates": "只改变任务奖励再用 PPO",
+          "initialization": "诊断复用历史检查点，正式对照采用配对种子从头训练",
+          "schedule": "先做事件对齐诊断，门控及参数校准细节见正文同编号步骤",
+          "validation": "重复回踩和原地跳跃无额外收益",
+          "provenance": "proposed",
+          "source_refs": [
+            {
+              "source_id": "L",
+              "locator": "Sec. II, Fig. 2",
+              "supports": "以一次步态运动后果结算",
+              "transfer": "将位移与稳定改为踏面承重"
+            }
+          ],
+          "gap": "原文尚未验证本设计在 A1 高台阶上的效果",
+          "test": "重复回踩和原地跳跃无额外收益"
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "title": "接触响应估计",
+      "status": "provisional",
+      "mechanism": "训练专用逐足辅助头",
+      "difference": "仅改估计器的监督目标",
+      "algorithm": "BCE + 归一化 Huber",
+      "inference": "按窗口重算 GRSN，部署丢弃辅助头",
+      "evaluation": "同起点 8/12/16 cm 完赛与承重，记录侧出、停滞和平地回归",
+      "budget": "4096×100×1000 交互/训练格，约 2.6 GPU 小时，冻结探针另计",
+      "risks": [
+        "探针学到速度或相位捷径"
+      ],
+      "steps": [
+        {
+          "id": "B1",
+          "stage": "冻结探针",
+          "operation": "训练专用逐足辅助头；冻结探针",
+          "inputs": "本体历史、逐足仿真标签",
+          "outputs": "接触概率与净空",
+          "objective": "BCE + 归一化 Huber",
+          "updates": "只更新探针",
+          "initialization": "诊断复用历史检查点，正式对照采用配对种子从头训练",
+          "schedule": "先做事件对齐诊断，门控及参数校准细节见正文同编号步骤",
+          "validation": "留出阶高与置乱 latent 负对照",
+          "provenance": "proposed",
+          "source_refs": [
+            {
+              "source_id": "J",
+              "locator": "Tables I/II, Fig. 2, Network Architecture",
+              "supports": "显式逐足估计",
+              "transfer": "加入未来事件探针"
+            }
+          ],
+          "gap": "原文尚未验证本设计在 A1 高台阶上的效果",
+          "test": "留出阶高与置乱 latent 负对照"
+        },
+        {
+          "id": "B2",
+          "stage": "在策辅助学习",
+          "operation": "训练专用逐足辅助头；在策辅助学习",
+          "inputs": "GRSN 隐状态与后继本体",
+          "outputs": "当前逐足接触/足高和原 19 维输出",
+          "objective": "L_velocity + w_s L_swap + w_c BCE + w_h Huber",
+          "updates": "辅助梯度更新 GRSN，PPO 更新 Actor",
+          "initialization": "诊断复用历史检查点，正式对照采用配对种子从头训练",
+          "schedule": "先做事件对齐诊断，门控及参数校准细节见正文同编号步骤",
+          "validation": "预测改善后检查闭环使用情况与辅助 KL",
+          "provenance": "proposed",
+          "source_refs": [
+            {
+              "source_id": "D",
+              "locator": "Table I, Fig. 2, Eq. 5",
+              "supports": "历史显式速度与隐式后继学习",
+              "transfer": "保留 SwAV 并外挂训练头"
+            }
+          ],
+          "gap": "原文尚未验证本设计在 A1 高台阶上的效果",
+          "test": "预测改善后检查闭环使用情况与辅助 KL"
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "title": "触阶动作读出",
+      "status": "provisional",
+      "mechanism": "有界的逐腿短反馈",
+      "difference": "仅改动作生成路径",
+      "algorithm": "动作均值拟合 MSE，按触阶窗口拆分",
+      "inference": "本体误差经逐腿带符号读出叠加连续动作，每 20 ms 更新",
+      "evaluation": "同起点 8/12/16 cm 完赛与承重，记录侧出、停滞和平地回归",
+      "budget": "4096×100×1000 交互/训练格，约 2.6 GPU 小时，冻结探针另计",
+      "risks": [
+        "放大噪声及 ANN 标签歧义"
+      ],
+      "steps": [
+        {
+          "id": "C1",
+          "stage": "固定输入诊断",
+          "operation": "有界的逐腿短反馈；固定输入诊断",
+          "inputs": "同估计器输出及 ANN 配对动作",
+          "outputs": "12 关节目标",
+          "objective": "动作均值拟合 MSE，按触阶窗口拆分",
+          "updates": "固定编码器，只拟合对照 Actor",
+          "initialization": "诊断复用历史检查点，正式对照采用配对种子从头训练",
+          "schedule": "先做事件对齐诊断，门控及参数校准细节见正文同编号步骤",
+          "validation": "与复用上一帧和 ELU 比较响应延迟",
+          "provenance": "proposed",
+          "source_refs": [
+            {
+              "source_id": "F",
+              "locator": "II-D/E, III-B, Fig. 4",
+              "supports": "连续动作的群体输出",
+              "transfer": "采用同输入拟合做诊断"
+            }
+          ],
+          "gap": "原文尚未验证本设计在 A1 高台阶上的效果",
+          "test": "与复用上一帧和 ELU 比较响应延迟"
+        },
+        {
+          "id": "C2",
+          "stage": "在策闭环",
+          "operation": "有界的逐腿短反馈；在策闭环",
+          "inputs": "本腿三关节目标误差和主策略输出",
+          "outputs": "12 关节修正动作",
+          "objective": "a = a_NLIF + g tanh(W e)，g 初值零，W 非零",
+          "updates": "PPO 更新 Actor 与残差，保留原辅助更新",
+          "initialization": "诊断复用历史检查点，正式对照采用配对种子从头训练",
+          "schedule": "先做事件对齐诊断，门控及参数校准细节见正文同编号步骤",
+          "validation": "比较 D6 拼接、参数量对照与噪声扰动",
+          "provenance": "proposed",
+          "source_refs": [
+            {
+              "source_id": "J",
+              "locator": "Tables I/II, Fig. 2, Network Architecture",
+              "supports": "关节位置误差提示接触",
+              "transfer": "加入到动作输出的短反馈路径"
+            }
+          ],
+          "gap": "原文尚未验证本设计在 A1 高台阶上的效果",
+          "test": "比较 D6 拼接、参数量对照与噪声扰动"
+        }
+      ]
+    }
+  ],
+  "selected_scheme_id": null,
+  "unresolved": [
+    "缺同奖励与同预算的完整 ANN 基线",
+    "D6 缺同场多起点对照",
+    "缺逐足接触对齐轨迹"
+  ]
+}

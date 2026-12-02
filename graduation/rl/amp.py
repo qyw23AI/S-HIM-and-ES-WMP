@@ -73,9 +73,17 @@ AMP_MOTION_PRESETS = {
         ),
         "auto",
     ),
+    "go2_procedural_omni": (
+        None, ("procedural:go2_procedural_omni",), "fl_fr_rl_rr",
+    ),
     "a1_procedural_omni": (
         None,
         ("procedural:a1_procedural_omni",),
+        "fl_fr_rl_rr",
+    ),
+    "a1_procedural_stair_omni": (
+        None,
+        ("procedural:a1_procedural_stair_omni",),
         "fl_fr_rl_rr",
     ),
     "upstream_trot": (UPSTREAM_AMP_DIR, ("trot0.txt", "trot1.txt", "leftturn0.txt"), "fr_fl_rr_rl"),
@@ -143,11 +151,21 @@ def _canonical_hip_offsets(device, dtype):
     )
 
 
-def a1_foot_positions_base(joint_pos_canonical):
-    """Compute Unitree A1 foot positions in the base frame from [FL, FR, RL, RR] joints."""
+def a1_foot_positions_base(joint_pos_canonical, *, robot="a1"):
+    """Compute A1 or Go2 base-frame feet from canonical [FL, FR, RL, RR] joints.
+
+    --- [教学导读] ---
+    robot 选择本体连杆尺寸；Go2 几何取自 Unitree URDF，避免继续使用 A1 的足端参考。
+    """
+    if robot not in ("a1", "go2"):
+        raise ValueError(f"Unsupported AMP robot: {robot}")
     offsets = _canonical_hip_offsets(joint_pos_canonical.device, joint_pos_canonical.dtype)
+    if robot == "go2":
+        offsets = offsets.clone()
+        offsets[:, 0] = offsets[:, 0].sign() * 0.1934
+        offsets[:, 1] = offsets[:, 1].sign() * 0.0465
     signs = (1.0, -1.0, 1.0, -1.0)
-    l_hip, l_thigh, l_calf = 0.08505, 0.2, 0.2
+    l_hip, l_thigh, l_calf = (0.0955, 0.213, 0.213) if robot == "go2" else (0.08505, 0.2, 0.2)
     legs = []
     for leg in range(4):
         hip = joint_pos_canonical[:, leg * 3]
@@ -161,7 +179,7 @@ def a1_foot_positions_base(joint_pos_canonical):
     return torch.cat(legs, dim=-1)
 
 
-def a1_inverse_kinematics_base(foot_pos_base):
+def a1_inverse_kinematics_base(foot_pos_base, *, robot="a1"):
     """Exact closed-form Unitree A1 inverse kinematics mapping base-frame feet to [FL, FR, RL, RR] joints.
 
     --- [教学导读] ---
@@ -173,8 +191,13 @@ def a1_inverse_kinematics_base(foot_pos_base):
         ((0.1805, 0.047, 0.0), (0.1805, -0.047, 0.0), (-0.1805, 0.047, 0.0), (-0.1805, -0.047, 0.0)),
         dtype=np.float64,
     )
+    if robot not in ("a1", "go2"):
+        raise ValueError(f"Unsupported AMP robot: {robot}")
+    if robot == "go2":
+        offsets = np.array(((0.1934, 0.0465, 0), (0.1934, -0.0465, 0),
+                            (-0.1934, 0.0465, 0), (-0.1934, -0.0465, 0)))
     signs = (1.0, -1.0, 1.0, -1.0)
-    l_hip, l_thigh, l_calf = 0.08505, 0.2, 0.2
+    l_hip, l_thigh, l_calf = (0.0955, 0.213, 0.213) if robot == "go2" else (0.08505, 0.2, 0.2)
     joints = np.empty_like(pts, dtype=np.float64)
     for leg in range(4):
         rel = pts[:, leg * 3 : leg * 3 + 3] - offsets[leg]
@@ -213,7 +236,8 @@ A1_PROCEDURAL_OMNI_SPECS = (
 )
 
 
-def synthesize_a1_procedural_omni(dt=0.02, base_height=0.30, foot_radius=0.02, cycles=4):
+def synthesize_a1_procedural_omni(dt=0.02, base_height=0.30, foot_radius=0.02, cycles=4, *,
+                                specs=A1_PROCEDURAL_OMNI_SPECS, robot="a1"):
     """Synthesize symmetric, zero-slip Unitree A1 omnidirectional diagonal-trot trajectories via exact IK.
 
     Returns a list of ``(name, dt, weight, frames)`` tuples where ``frames`` has the canonical
@@ -238,10 +262,13 @@ def synthesize_a1_procedural_omni(dt=0.02, base_height=0.30, foot_radius=0.02, c
         ),
         dtype=np.float64,
     )
+    if robot == "go2":
+        nominal[:, 0] = (0.1934, 0.1934, -0.1934, -0.1934)
+        nominal[:, 1] = (0.142, -0.142, 0.142, -0.142)
     phase_offsets = (0.0, 0.5, 0.5, 0.0)
     clips = []
     dt = float(dt)
-    for name, vx, vy, wz, freq, lift, weight in A1_PROCEDURAL_OMNI_SPECS:
+    for name, vx, vy, wz, freq, lift, weight in specs:
         period = 1.0 / freq
         steps_per_cycle = max(4, int(round(period / dt)))
         eff_freq = 1.0 / (steps_per_cycle * dt)
@@ -287,7 +314,7 @@ def synthesize_a1_procedural_omni(dt=0.02, base_height=0.30, foot_radius=0.02, c
             foot_pos[:, leg * 3 + 1] = np.where(in_stance, sy, sw_y)
             foot_pos[:, leg * 3 + 2] = np.where(in_stance, sz, sw_z)
 
-        joint_pos = a1_inverse_kinematics_base(foot_pos).astype(np.float64)
+        joint_pos = a1_inverse_kinematics_base(foot_pos, robot=robot).astype(np.float64)
         # Periodic central difference across the exact integer cycle length.
         q_cyc = joint_pos[:-1]
         dq_cyc = (np.roll(q_cyc, -1, axis=0) - np.roll(q_cyc, 1, axis=0)) / (2.0 * dt)
@@ -308,9 +335,91 @@ def synthesize_a1_procedural_omni(dt=0.02, base_height=0.30, foot_radius=0.02, c
     return clips
 
 
+def synthesize_go2_procedural_omni(dt=0.02):
+    """Generate Go2 canonical AMP clips using Unitree URDF link lengths.
+
+    --- [教学导读] ---
+    采用 Go2 髋部偏置与 0.213 m 大小腿重算 IK，重新生成关节速度和足端轨迹。
+    0.30 m 与 Go2 奖励目标高度一致，作为本项目盲走与 AMP 的统一参考站高。
+    合成参考仍是运动学先验，须通过 Go2 动力学回放核验可执行性。
+    """
+    return synthesize_a1_procedural_omni(dt, robot="go2", base_height=0.30)
+
+
+def synthesize_a1_procedural_stair_omni(dt=0.02):
+    """Extend the flat reference library with slow trots and kinematic stair transitions.
+
+    --- [教学导读] ---
+    每只脚的支撑点固定在世界系台阶踏面，摆动把相邻支撑点连接起来。
+    机身沿平均坡度升降并叠加轻微横滚、俯仰，再把足端旋回机身系做逆解。
+    AMP 的机身速度和关节速度从同一条轨迹求导，避免拼接不一致的标签。
+    """
+    slow_specs = (
+        ("forward_crawl", 0.30, 0.0, 0.0, 1.8, 0.12, 1.0),
+        ("backward_crawl", -0.30, 0.0, 0.0, 1.8, 0.12, 1.0),
+    )
+    clips = synthesize_a1_procedural_omni(dt, specs=A1_PROCEDURAL_OMNI_SPECS + slow_specs)
+    for name, vx, frequency, rise in (
+        ("stair_up_slow", 0.55, 2.0, 0.08),
+        ("stair_up_med", 0.70, 2.2, 0.11),
+        ("stair_down_med", 0.70, 2.2, -0.10),
+    ):
+        period = round(1.0 / (frequency * dt)) * dt
+        times = np.arange(round(4 * period / dt) + 1) * dt
+        phase = times / period
+        tread = vx * period
+        angle = 2 * np.pi * phase
+        roll = 0.025 * np.sin(angle)
+        pitch = 0.04 * np.cos(angle)
+        root = np.column_stack((vx * times, np.zeros_like(times), 0.245 + rise * phase))
+        cr, sr = np.cos(roll), np.sin(roll)
+        cp, sp = np.cos(pitch), np.sin(pitch)
+        feet = np.empty((len(times), 4, 3))
+        for i, (hip_x, foot_y, offset) in enumerate((
+            (0.1805, 0.145, 0.0), (0.1805, -0.145, 0.5),
+            (-0.1805, 0.145, 0.5), (-0.1805, -0.145, 0.0),
+        )):
+            cycle = np.floor(phase + offset)
+            phase_in_cycle = phase + offset - cycle
+            stance_x = tread * (cycle - offset + 0.25) + hip_x
+            stance_z = rise * np.floor(stance_x / tread)
+            u = np.clip(2 * phase_in_cycle - 1, 0, 1)
+            blend = (1 - np.cos(np.pi * u)) / 2
+            x = stance_x + tread * blend - root[:, 0]
+            z = stance_z + rise * blend + 0.02 + 0.145 * np.sin(np.pi * u)**2 - root[:, 2]
+            # Apply the inverse of the body rotation R_y(pitch) R_x(roll).
+            rotated_z = sp * x + cp * z
+            feet[:, i] = np.column_stack((cp * x - sp * z, cr * foot_y + sr * rotated_z,
+                                          -sr * foot_y + cr * rotated_z))
+        flat_feet = feet.reshape(len(times), 12)
+        joints = a1_inverse_kinematics_base(flat_feet)
+        roll_rate = np.gradient(roll, dt)
+        pitch_rate = np.gradient(pitch, dt)
+        vz = rise / period
+        frames = np.zeros((len(times), 49), dtype=np.float32)
+        frames[:, :3] = root
+        frames[:, 3:7] = np.column_stack((
+            np.sin(roll / 2) * np.cos(pitch / 2), np.cos(roll / 2) * np.sin(pitch / 2),
+            -np.sin(roll / 2) * np.sin(pitch / 2), np.cos(roll / 2) * np.cos(pitch / 2),
+        ))
+        frames[:, 7:19] = joints
+        frames[:, 19:31] = flat_feet
+        frames[:, 31:37] = np.column_stack((
+            cp * vx - sp * vz, sr * (sp * vx + cp * vz), cr * (sp * vx + cp * vz),
+            roll_rate, cr * pitch_rate, -sr * pitch_rate,
+        ))
+        frames[:, 37:49] = np.gradient(joints, dt, axis=0)
+        clips.append((name, dt, 1.0, frames))
+    return clips
+
+
 def extract_him_amp_observations(core, obs_mode="full43"):
     """Extract noise-free A1 AMP observations ordered [FL, FR, RL, RR]."""
-    perm = torch.tensor(LEGACY_TO_CANONICAL_JOINTS, device=core.dof_pos.device, dtype=torch.long)
+    joint_names = getattr(core, "dof_names", None)
+    canonical = [f"{leg}_{joint}_joint" for leg in ("FL", "FR", "RL", "RR")
+                 for joint in ("hip", "thigh", "calf")]
+    order = [joint_names.index(name) for name in canonical] if joint_names is not None else LEGACY_TO_CANONICAL_JOINTS
+    perm = torch.tensor(order, device=core.dof_pos.device, dtype=torch.long)
     joint_pos = core.dof_pos.index_select(1, perm)
     joint_vel = core.dof_vel.index_select(1, perm)
     if obs_mode == "wmp30":
@@ -320,7 +429,9 @@ def extract_him_amp_observations(core, obs_mode="full43"):
     if obs_mode != "full43":
         raise ValueError(f"Unsupported AMP observation mode: {obs_mode}")
 
-    foot_pos = a1_foot_positions_base(joint_pos)
+    asset = getattr(getattr(core, "cfg", None), "asset", None)
+    robot = "go2" if "go2" in str(getattr(asset, "file", "")).lower() else "a1"
+    foot_pos = a1_foot_positions_base(joint_pos, robot=robot)
     if hasattr(core, "_get_base_heights"):
         base_height = core._get_base_heights().unsqueeze(-1)
     else:
@@ -444,10 +555,14 @@ class AmpMotionDataset:
         self.durations = []
         weights = []
         for path in motion_files:
-            if isinstance(path, str) and path == "procedural:a1_procedural_omni":
+            if path in ("procedural:a1_procedural_omni", "procedural:a1_procedural_stair_omni", "procedural:go2_procedural_omni"):
+                synthesize = (synthesize_a1_procedural_omni if path == "procedural:a1_procedural_omni"
+                              else synthesize_a1_procedural_stair_omni)
+                if path == "procedural:go2_procedural_omni":
+                    synthesize = synthesize_go2_procedural_omni
                 raw_clips = [
                     (frames, dt, base_weight)
-                    for _, dt, base_weight, frames in synthesize_a1_procedural_omni(dt=self.time_between_frames)
+                    for _, dt, base_weight, frames in synthesize(dt=self.time_between_frames)
                 ]
             else:
                 payload = json.loads(Path(path).read_text())

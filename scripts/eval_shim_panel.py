@@ -35,6 +35,8 @@ def load_policy(args, obs, critic, width, actions, device):
     import torch
 
     cfg = torch.load(args.checkpoint, map_location=device, weights_only=True)
+    if cfg.get("robot", getattr(args, "robot", "a1")) != getattr(args, "robot", "a1"):
+        raise ValueError("Checkpoint robot differs from --robot")
     if args.method == "himloco":
         from graduation.legacy import class_to_dict
         from graduation.legacy.base.s_him_base_config import SHIMBaseCfgPPO
@@ -58,7 +60,7 @@ def load_policy(args, obs, critic, width, actions, device):
 
 def make_flat_env(args):
     from himloco_lab.adapter import LegacyRunnerAdapter
-    from graduation.legacy.s_him.evaluation_config import SHIMA1FlatEvalCfg
+    from graduation.legacy.s_him.evaluation_config import SHIMA1FlatEvalCfg, configure_eval_robot
     from himloco_lab.env import HIMLabEnv
     from himloco_lab.env_cfg import make_env_cfg
 
@@ -68,8 +70,10 @@ def make_flat_env(args):
             self.pre_reset_position = self.core.root_states[:, :3].clone()
             return terminated, timeout
 
-    legacy = SHIMA1FlatEvalCfg()
+    legacy = configure_eval_robot(SHIMA1FlatEvalCfg(), getattr(args, "robot", "a1"))
     legacy.env.num_envs = args.num_envs
+    from graduation.sim.himloco import prepare_blind_asset
+    prepare_blind_asset(legacy)
     cfg = make_env_cfg(legacy, 4, args.device)
     cfg.seed = args.seed
     env = FlatEnv(cfg)
@@ -114,7 +118,7 @@ def run_flat_panel(args):
                 return frame
 
             frame = observe(obs)
-            history = frame[:, None].repeat(1, obs.shape[1] // width, 1)
+            history = frame[:, None].repeat(1, max(obs.shape[1] // width, getattr(policy, "history", 0)), 1)
             with torch.no_grad():
                 for tick in range(1, args.flat_steps + 1):
                     action = policy(history.flatten(1))
@@ -204,7 +208,7 @@ def run_stairs_panel(args, step_height):
             return frame
 
         frame = observe(obs)
-        history = frame[:, None].repeat(1, obs.shape[1] // width, 1)
+        history = frame[:, None].repeat(1, max(obs.shape[1] // width, getattr(policy, "history", 0)), 1)
         with torch.no_grad():
             for tick in range(1, args.steps + 1):
                 action = policy(history.flatten(1))
@@ -342,6 +346,7 @@ def main():
     from isaaclab.app import AppLauncher
 
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--robot", choices=("a1", "go2"), default="a1")
     parser.add_argument("--method", choices=("s-him", "himloco"), default="s-him")
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
@@ -359,6 +364,9 @@ def main():
     if args.panel == "all" or (args.panel == "stairs" and len(args.step_heights) > 1):
         merged = {}
         extra_flags = ["--headless"] if args.headless else []
+        extra_flags += ["--robot", args.robot]
+        if getattr(args, "kit_args", ""):
+            extra_flags += ["--kit_args", args.kit_args]
         extra_flags += ["--device", args.device] if getattr(args, "device", None) else []
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)

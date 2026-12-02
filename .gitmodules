@@ -52,3 +52,9 @@
 [submodule "third_party/upstream/unitree_ros"]
 	path = third_party/upstream/unitree_ros
 	url = https://github.com/unitreerobotics/unitree_ros.git
+[submodule "third_party/upstream/unitree_rl_gym"]
+	path = third_party/upstream/unitree_rl_gym
+	url = https://github.com/unitreerobotics/unitree_rl_gym.git
+[submodule "third_party/upstream/walk-these-ways-go2"]
+	path = third_party/upstream/walk-these-ways-go2
+	url = https://github.com/Teddy-Liao/walk-these-ways-go2.git

@@ -69,6 +69,8 @@ class SHIMBaseCfg(BaseConfig):
         max_init_terrain_level = 5  # starting curriculum state
         terrain_length = 8.
         terrain_width = 8.
+        # [教学] 课程晋级时给“垂直爬升”的加权（0=保持原版纯水平位移判据）。
+        curriculum_climb_bonus = 0.0
         num_rows = 10  # number of terrain rows (levels)
         num_cols = 20  # number of terrain cols (types)
         # terrain types: [smooth slope, rough slope, stairs up, stairs down, discrete]
@@ -190,6 +192,9 @@ class SHIMBaseCfg(BaseConfig):
             joint_power = -2e-5
             base_height = -1.0
             foot_clearance = -0.01
+            # [教学] 世界系地形相对、单边截断的摆动抬腿惩罚，默认 0 保证旧配置零影响。
+            # 物理含义：正在水平移动的脚必须已经抬起 `swing_clearance_target` 米，抬起后零惩罚。
+            swing_clearance = 0.0
             action_rate = -0.01
             smoothness = -0.01
             feet_air_time = 0.0
@@ -212,6 +217,12 @@ class SHIMBaseCfg(BaseConfig):
         base_height_target = 0.30
         max_contact_force = 100.  # forces above this value are penalized
         clearance_height_target = -0.2
+        # [教学] 摆动脚目标离地净空（米）。A1 站立 0.30 m 时 0.10 m 足以跨过 8 cm 立面。
+        swing_clearance_target = 0.10
+        # [教学] l1_dual 模式：前方台阶只需再高 3 cm 的越障余量。
+        swing_clearance_step_margin = 0.03
+        # [教学] 鼓励抬脚的硬上限 0.20 m，避免 12/16 cm 台阶把需求叠到不可达的 25~30 cm。
+        swing_clearance_max_height = 0.20
 
     class normalization:
 
@@ -321,6 +332,8 @@ class SHIMBaseCfgPPO(BaseConfig):
         gamma = 0.99
         lam = 0.95
         desired_kl = 0.01
+        # [教学] 自适应 KL 调学习率的下限；避免 mini-batch KL 抖动把 lr 压到 1e-5 后长期冻结。
+        lr_min = 1e-5
         max_grad_norm = 10.
         aux_learning_rate = 0.001
         max_lr = 0.01

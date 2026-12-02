@@ -7,9 +7,91 @@ import torch
 
 from graduation.paths import HIM
 from graduation.sim.himloco import (
+    _reward_a1_air_time,
+    _reward_swing_clearance,
     configure_progressive_command_curriculum,
     make_blind_env,
+    protect_low_speed_terrain_curriculum,
+    install_climb_aware_terrain_curriculum,
 )
+
+
+class StairMechanicsTest(unittest.TestCase):
+    def test_dual_clearance_uses_step_margin_and_caps_the_requirement(self):
+        def core_with(step_height):
+            return SimpleNamespace(
+                cfg=SimpleNamespace(
+                    rewards=SimpleNamespace(
+                        swing_clearance_mode="l1_dual", swing_clearance_target=0.10,
+                        swing_clearance_step_margin=0.03, swing_clearance_max_height=0.20,
+                    ),
+                    terrain=SimpleNamespace(mesh_type="trimesh"),
+                ),
+                feet_pos=torch.tensor([[[0.0, 0.0, 0.10]]]),
+                feet_vel=torch.tensor([[[1.0, 0.0, 0.0]]]),
+                base_quat=torch.tensor([[0.0, 0.0, 0.0, 1.0]]),
+                _get_feet_heights=lambda: torch.tensor([[0.10]]),
+                terrain=SimpleNamespace(
+                    get_terrain_heights=lambda points: (points[..., 0] >= 0.10) * step_height),
+            )
+
+        # 8 cm riser 6-12 cm ahead: required = max(0.10, 0.08+0.03) = 0.11, clearance = 0.08.
+        core = core_with(0.08)
+        torch.testing.assert_close(_reward_swing_clearance(core), torch.tensor([0.03]))
+        # Moving away from the riser only needs the flat 0.10 m lift -> shortfall 0.02.
+        core.feet_vel[..., 0] = -1.0
+        torch.testing.assert_close(_reward_swing_clearance(core), torch.tensor([0.02]))
+        # A 30 cm wall would need 0.33 m, but the requirement is capped at 0.20 m.
+        torch.testing.assert_close(_reward_swing_clearance(core_with(0.30)), torch.tensor([0.12]))
+
+    def test_climb_bonus_promotes_climbed_stairs_and_protects_from_demotion(self):
+        def core():
+            return SimpleNamespace(
+                init_done=True,
+                root_states=torch.tensor([[3.9, 0.0, 1.20], [3.9, 0.0, 0.30]]),
+                env_origins=torch.zeros(2, 3),
+                commands=torch.tensor([[0.8, 0.0], [0.8, 0.0]]),
+                max_episode_length_s=20.0,
+                terrain_levels=torch.tensor([2, 2]),
+                terrain_types=torch.tensor([0, 0]),
+                terrain=SimpleNamespace(env_length=8.0),
+                max_terrain_level=10,
+                terrain_origins=torch.zeros(10, 1, 3),
+                _update_terrain_curriculum=lambda ids: None,
+            )
+
+        aware = core()
+        install_climb_aware_terrain_curriculum(aware, 1.0, 0.30)
+        aware._update_terrain_curriculum(torch.tensor([0, 1]))
+        # Env 0 climbed 0.9 m: 3.9 + 0.9 > 4 -> promote. Env 1 flat: 3.9 -> demote.
+        torch.testing.assert_close(aware.terrain_levels, torch.tensor([3, 1]))
+
+        upstream = core()
+        install_climb_aware_terrain_curriculum(upstream, 0.0, 0.30)
+        upstream._update_terrain_curriculum(torch.tensor([0, 1]))
+        torch.testing.assert_close(upstream.terrain_levels, torch.tensor([1, 1]))
+
+    def test_short_command_preserves_level_but_does_not_block_promotion(self):
+        update = Mock()
+        core = SimpleNamespace(
+            init_done=True, commands=torch.tensor([[0.1, 0], [0.1, 0], [0.3, 0]]),
+            max_episode_length_s=20.0, root_states=torch.tensor([[0.0, 0], [4.1, 0], [0.0, 0]]),
+            env_origins=torch.zeros((3, 2)), terrain=SimpleNamespace(env_length=8.0),
+            _update_terrain_curriculum=update,
+        )
+        protect_low_speed_terrain_curriculum(core, 4.2)
+        core._update_terrain_curriculum(torch.arange(3))
+        torch.testing.assert_close(update.call_args.args[0], torch.tensor([1, 2]))
+
+    def test_a1_airtime_target_is_applied_at_touchdown_once(self):
+        core = SimpleNamespace(
+            cfg=SimpleNamespace(rewards=SimpleNamespace(air_time_target=0.24)),
+            contact_forces=torch.tensor([[[0.0, 0.0, 2.0]]]), feet_indices=[0],
+            last_contacts=torch.tensor([[False]]), feet_air_time=torch.tensor([[0.26]]),
+            dt=0.02, commands=torch.tensor([[0.3, 0.0]]),
+        )
+        torch.testing.assert_close(_reward_a1_air_time(core), torch.tensor([0.04]))
+        torch.testing.assert_close(_reward_a1_air_time(core), torch.zeros(1))
 
 
 def make_core(num_envs=10, heading_command=True):
@@ -260,6 +342,6 @@ class CommandCurriculumTest(unittest.TestCase):
         self.assert_ranges(legacy_env.core, 1.0, 1.0)
         self.assert_ranges(progressive_env.core, 0.2, 0.2)
         self.assert_ranges(named_env.core, 0.2, 0.2)
-        self.assertEqual(named_env.cfg.legacy.rewards.scales.tracking_lin_vel, 2.0)
+        self.assertEqual(named_env.cfg.legacy.rewards.scales.tracking_lin_vel, 1.5)
         self.assert_ranges(named_flat_env.core, 0.2, 0.0)
-        self.assertEqual(named_flat_env.cfg.legacy.rewards.scales.tracking_lin_vel, 2.0)
+        self.assertEqual(named_flat_env.cfg.legacy.rewards.scales.tracking_lin_vel, 1.5)

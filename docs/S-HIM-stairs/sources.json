@@ -1,0 +1,79 @@
+{
+  "date": "2026-11-30",
+  "sources": [
+    {
+      "id": "F",
+      "title": "Fully Spiking Neural Network for Legged Robots",
+      "identifier": "https://arxiv.org/abs/2310.05022",
+      "version": "v3",
+      "anchors": [
+        "II-D/E, III-B, Fig. 4"
+      ],
+      "read_level": "fulltext",
+      "zotero_key": "KBW3HN6C",
+      "pdf_key": "MX575FYP"
+    },
+    {
+      "id": "H",
+      "title": "Astrocyte Regulated Neuromorphic Central Pattern Generator Control of Legged Robotic Locomotion",
+      "identifier": "https://arxiv.org/abs/2312.15805",
+      "version": "v4",
+      "anchors": [
+        "Eqs. 9–11, supplementary Table I"
+      ],
+      "read_level": "fulltext",
+      "zotero_key": "CN7YKUR7",
+      "pdf_key": "9MD9G2M7"
+    },
+    {
+      "id": "J",
+      "title": "Concurrent Training of a Control Policy and a State Estimator for Dynamic and Robust Legged Locomotion",
+      "identifier": "https://arxiv.org/abs/2202.05481",
+      "version": "v2",
+      "anchors": [
+        "Tables I/II, Fig. 2, Network Architecture"
+      ],
+      "read_level": "fulltext",
+      "zotero_key": "NP8APX4Z",
+      "pdf_key": "HZ4Y2F6T"
+    },
+    {
+      "id": "D",
+      "title": "DreamWaQ: Learning Robust Quadrupedal Locomotion With Implicit Terrain Imagination via Deep Reinforcement Learning",
+      "identifier": "https://arxiv.org/abs/2301.10602",
+      "version": "v2",
+      "anchors": [
+        "Table I, Fig. 2, Eq. 5"
+      ],
+      "read_level": "fulltext",
+      "zotero_key": "ZD2SG6MA",
+      "pdf_key": "25GZ3IAF"
+    },
+    {
+      "id": "L",
+      "title": "Online Reward-Based Training of Spiking Central Pattern Generator for Hexapod Locomotion",
+      "identifier": "https://doi.org/10.1109/VLSI-SOC46417.2020.9344100",
+      "version": "2020 author-hosted PDF",
+      "anchors": [
+        "Sec. II, Fig. 2"
+      ],
+      "read_level": "fulltext",
+      "zotero_key": "GYZ2X792",
+      "pdf_key": "VWYFDXR5"
+    }
+  ],
+  "search_log": [
+    "Zotero 个人库与分类：按标题及 arXiv 候选查重。四份新增附件为 imported PDF，文件归属 AI 补充文献。",
+    "paper-search/arXiv: spiking quadruped locomotion，宽检索混入普通 ANN；按足式实体和学习机制复筛。",
+    "Web: spiking quadruped locomotion reward; Fully Spiking Neural Network for Legged Robots reward; concurrent state estimator foot height contact; DreamWaQ reward；保留有原文公式或官方代码者。"
+  ],
+  "code": {
+    "repo": "https://github.com/thisisnotahuman/FullySNNforLeggedRobots",
+    "commit": "a57791b4494452b8836c2a90df6ffe1a828d56f8",
+    "license": "MIT at root",
+    "verified": [
+      "AMP a1_amp registration, reward scales, dt multiplication and reward interpolation",
+      "RMA A1 scales and target smoothness implementation"
+    ]
+  }
+}

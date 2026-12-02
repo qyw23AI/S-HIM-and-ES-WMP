@@ -59,9 +59,21 @@ def _encode_media(capture_dir: Path, step_dt: float, capture_every: int,
 def run(args):
     import torch
     from himloco_lab.visualization import ViewportCapture, configure_viewport
+    from graduation.legacy import load_config
     from graduation.sim.himloco import make_blind_env
     from graduation.sim.shim_stairs import SPAWN_M, make_stair_env
     from scripts.eval_shim_panel import load_policy, make_flat_env
+
+    # [教学] --robot 与 --task 必须指向同一个本体，否则会用 A1 场景回放 Go2 权重（或反之），
+    # 得到完全错误的高度、关节顺序与 PD，因此这里做显式一致性检查。
+    if getattr(args, "task", None):
+        task_cfg, _ = load_config(args.task)
+        if task_cfg.asset.name != args.robot:
+            raise SystemExit(
+                f"--task {args.task} is a {task_cfg.asset.name!r} task but --robot is {args.robot!r}"
+            )
+    elif args.robot == "go2" and args.terrain != "flat" and args.terrain != "stairs":
+        args.task = "s_him_go2_rough" if args.method == "s-him" else "himloco_go2_amp_rough"
 
     if args.terrain == "flat":
         env, adapter = make_flat_env(args)
@@ -93,7 +105,7 @@ def run(args):
             return frame
 
         frame = observe(obs)
-        history = frame[:, None].repeat(1, obs.shape[1] // width, 1)
+        history = frame[:, None].repeat(1, max(obs.shape[1] // width, getattr(policy, "history", 0)), 1)
         started = time.monotonic()
         deadline = started + args.seconds if args.seconds > 0 else float("inf")
         step = 0
@@ -136,6 +148,7 @@ def main():
     from isaaclab.app import AppLauncher
 
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--robot", choices=("a1", "go2"), default="a1")
     parser.add_argument("--method", choices=("s-him", "himloco"), default="s-him")
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--terrain", choices=("flat", "stairs", "rough"), default="flat")

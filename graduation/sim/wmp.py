@@ -3,6 +3,7 @@
 --- [教学导读] ---
 根据任务名（如 `es_wmp_a1_mixed`、`es_wmp_a1_parkour`）动态绑定 `ParkourTerrain` 赛道几何与 `ParkourCore` 航向点逻辑，
 并配置 Isaac Lab GPU Raycast 深度相机缓冲与有限时域（Finite-horizon）回合语义。
+当第一阶段特权盲走/高程图教师（`minimal_camera=True`）不需要深度相机时，仅保留最小必需相机实例以大幅加速并行物理采样。
 """
 
 
@@ -16,6 +17,18 @@ def _resolve_factory(cfg, name):
     if isinstance(path, str):
         module, attribute = path.split(":")
         setattr(cfg, name, getattr(import_module(module), attribute))
+
+
+def _minimal_camera_count(legacy, num_envs):
+    if legacy.terrain.mesh_type == "plane":
+        return 1
+    import numpy as np
+    from wmp_lab.competition import column_types
+
+    kinds = column_types(legacy.terrain)
+    cols = np.floor(np.arange(num_envs) / (num_envs / len(kinds))).astype(int)
+    required = np.array([i for i, col in enumerate(cols) if kinds[col] in ("tilt", "crawl")], dtype=np.int64)
+    return min(num_envs, max(1, int(len(np.unique(np.append(required, 0))))))
 
 
 def make_visual_env(args, *, reward_profile=None, capture_outcomes=False):
@@ -38,7 +51,12 @@ def make_visual_env(args, *, reward_profile=None, capture_outcomes=False):
         legacy.reward_profile = rewards.reward_profile
 
     runner = config["runner"]
-    legacy.env.num_envs = legacy.depth.camera_num_envs = getattr(args, "num_envs", runner["num_envs"])
+    num_envs = getattr(args, "num_envs", runner["num_envs"])
+    legacy.env.num_envs = num_envs
+    if getattr(args, "minimal_camera", False):
+        legacy.depth.camera_num_envs = _minimal_camera_count(legacy, num_envs)
+    else:
+        legacy.depth.camera_num_envs = num_envs
     legacy.env.episode_length_s = getattr(args, "episode_seconds", runner["episode_seconds"])
     _resolve_factory(legacy.terrain, "terrain_factory")
     _resolve_factory(legacy, "core_factory")
@@ -80,7 +98,10 @@ def make_visual_env(args, *, reward_profile=None, capture_outcomes=False):
             def _reset_idx(self, ids):
                 super()._reset_idx(ids)
                 if self.depth_source_steps is not None:
-                    self.depth_source_steps[self.camera_lookup[ids]] = -1
+                    cam_ids = self.camera_lookup[ids]
+                    cam_ids = cam_ids[cam_ids >= 0]
+                    if len(cam_ids):
+                        self.depth_source_steps[cam_ids] = -1
 
             def _get_dones(self):
                 terminated, timeout = super()._get_dones()

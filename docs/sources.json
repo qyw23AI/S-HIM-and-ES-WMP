@@ -125,6 +125,13 @@
       "path": "third_party/upstream/unitree_ros",
       "url": "https://github.com/unitreerobotics/unitree_ros.git",
       "commit": "157ff950351e5f535e03c5d85a16b7d594b3dbcc"
+    },
+    {
+      "name": "unitree_rl_gym",
+      "category": "Go2 官方训练与部署参考",
+      "path": "third_party/upstream/unitree_rl_gym",
+      "url": "https://github.com/unitreerobotics/unitree_rl_gym.git",
+      "commit": "276801e46c5d433564f24658bac64f254b7d2d4b"
     }
   ],
   "local_migrations": [

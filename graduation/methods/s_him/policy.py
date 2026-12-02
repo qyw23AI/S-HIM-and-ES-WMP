@@ -50,7 +50,8 @@ class SHIM(nn.Module):
                  actor_threshold=1.0, actor_output_spike=True, en_pop_dim=10,
                  actor_readout_mode=None, actor_surrogate="atan",
                  en_mean_range=(-5.0, 5.0), en_std=0.3872983346,
-                 freeze_encoder=False, actor_intra_feedback=False):
+                 freeze_encoder=False, actor_intra_feedback=False, multiscale_beta=False,
+                 dual_spike_trace_readout=False, actor_proprio_error=False):
         super().__init__()
         self.obs_dim = obs_dim
         self.history = history
@@ -74,13 +75,23 @@ class SHIM(nn.Module):
                  threshold=grsn_threshold, initial_bias=grsn_bias)
             for index in range(estimator_layers)
         )
+        self.dual_spike_trace_readout = dual_spike_trace_readout
+        self.actor_proprio_error = actor_proprio_error
+        if multiscale_beta:
+            with torch.no_grad():
+                for layer in self.estimator:
+                    layer.beta.copy_(torch.linspace(-0.5, 2.2, estimator_width, device=layer.beta.device))
         self.estimate = nn.Linear(estimator_width, 19)
+        self.estimate_trace = nn.Linear(estimator_width, 19, bias=False) if dual_spike_trace_readout else None
         self.target = nn.Sequential(nn.Linear(obs_dim, 64), nn.ELU(), nn.Linear(64, 16))
         self.prototypes = nn.Parameter(torch.randn(32, 16))
+        actor_dim = obs_dim + 19 + (actions if actor_proprio_error else 0)
+        if actor_proprio_error and (obs_dim != 45 or actions != 12):
+            raise ValueError("Proprioceptive error requires the 45-channel A1 observation and 12 joints")
         if actor_type == "elu":
-            self.actor = ELUActor(obs_dim + 19, actions, actor_widths)
+            self.actor = ELUActor(actor_dim, actions, actor_widths)
         elif actor_type == "popsan":
-            self.actor = PopSANActor(obs_dim + 19, actions, actor_widths, population=population,
+            self.actor = PopSANActor(actor_dim, actions, actor_widths, population=population,
                                      ticks=ticks, en_pop_dim=en_pop_dim,
                                      mean_range=self.en_mean_range, std=self.en_std,
                                      threshold=actor_threshold,
@@ -89,7 +100,7 @@ class SHIM(nn.Module):
         else:
             effective_actor_norm = normalization if actor_norm is None else actor_norm
             self.actor = LIFActor(
-                obs_dim + 19, actions, actor_widths, population, ticks, effective_actor_norm,
+                actor_dim, actions, actor_widths, population, ticks, effective_actor_norm,
                 output_norm=actor_output_norm, threshold=actor_threshold,
                 output_spike=actor_output_spike, readout_mode=actor_readout_mode,
                 surrogate=actor_surrogate, intra_feedback=actor_intra_feedback,
@@ -105,12 +116,21 @@ class SHIM(nn.Module):
         for layer in self.estimator:
             sequence = layer(sequence, statistics)
         state = self.estimate(sequence[:, -1])
+        if self.estimate_trace is not None:
+            # [教学] W·mean(S) = mean(W·S)。把归一化移到突触累加后，
+            # 使两个线性头都接收二值脉冲，且等价于拼接 [S_T, mean(S)]。
+            state = state + self.estimate_trace(sequence).mean(dim=1)
         return state[:, :3], F.normalize(state[:, 3:], dim=-1)
 
     def actor_input(self, obs, statistics="fixed"):
         with torch.no_grad():
             speed, latent = self.estimate_history(obs, statistics)
-        return torch.cat((obs[:, :self.obs_dim], speed, latent), dim=-1)
+        latest = obs[:, :self.obs_dim]
+        if self.actor_proprio_error:
+            # [教学] A1 观测的关节角已减去默认姿态，且角度缩放为 1。
+            error = 0.25 * latest[:, 33:45] - latest[:, 9:21]
+            return torch.cat((latest, speed, latent, error), dim=-1)
+        return torch.cat((latest, speed, latent), dim=-1)
 
     def forward(self, obs, statistics="fixed"):
         return self.actor(self.actor_input(obs, statistics), statistics)
@@ -223,6 +243,8 @@ def shim_spike_inputs(model):
     if recurrent is not None:
         names.update(f"actor.recurrent.{index}" for index in range(len(recurrent)))
     names.add("estimate")
+    if model.estimate_trace is not None:
+        names.add("estimate_trace")
     for index, block in enumerate(model.estimator):
         if index:
             names.add(f"estimator.{index}.projection")

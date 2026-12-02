@@ -27,6 +27,11 @@ class FakeHIMEnv:
         self.episode_length_buf = torch.zeros(num_envs, dtype=torch.long)
         self.tick = 0
         self.core = SimpleNamespace(
+            cfg=SimpleNamespace(asset=SimpleNamespace(name="a1")),
+            dof_names=["FL_hip_joint", "FL_thigh_joint", "FL_calf_joint",
+                       "FR_hip_joint", "FR_thigh_joint", "FR_calf_joint",
+                       "RL_hip_joint", "RL_thigh_joint", "RL_calf_joint",
+                       "RR_hip_joint", "RR_thigh_joint", "RR_calf_joint"],
             root_states=torch.zeros(num_envs, 13), commands=torch.ones(num_envs, 3),
             base_lin_vel=torch.zeros(num_envs, 3), base_ang_vel=torch.zeros(num_envs, 3),
             dof_pos=torch.zeros(num_envs, 12), dof_vel=torch.zeros(num_envs, 12),

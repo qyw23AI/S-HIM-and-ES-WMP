@@ -48,7 +48,10 @@ def parse_args(argv=None):
                         help="Spread high-speed environments across terrain columns")
     parser.add_argument("--normalization", choices=("care", "tdbn", "none"))
     parser.add_argument("--swap-weight", type=float)
-    parser.add_argument("--history", type=int, choices=range(1, 7))
+    parser.add_argument("--history", type=int, choices=range(1, 17))
+    parser.add_argument("--multiscale-beta", action=argparse.BooleanOptionalAction)
+    parser.add_argument("--dual-spike-trace-readout", action=argparse.BooleanOptionalAction)
+    parser.add_argument("--actor-proprio-error", action=argparse.BooleanOptionalAction)
     parser.add_argument("--estimator-width", type=int)
     parser.add_argument("--estimator-layers", type=int)
     parser.add_argument("--population", type=int)
@@ -98,6 +101,9 @@ def parse_args(argv=None):
     parser.add_argument("--lr-schedule", choices=("fixed", "adaptive"),
                         help="PPO optimizer LR schedule")
     parser.add_argument("--desired-kl", type=float, help="Target KL for adaptive PPO LR schedule")
+    parser.add_argument("--lr-min", type=float, help="Floor for the adaptive PPO learning rate")
+    parser.add_argument("--terrain-climb-bonus", type=float,
+                        help="Weight of vertical climb in terrain curriculum progress (0 keeps upstream).")
     parser.add_argument("--max-lr", type=float,
                         help="Upper bound for adaptive PPO learning rate schedule")
     parser.add_argument("--max-grad-norm", type=float, help="PPO gradient clip norm")
@@ -118,7 +124,8 @@ def parse_args(argv=None):
                         help="Enable training-time Adversarial Motion Priors (AMP) style reward")
     parser.add_argument("--amp-motion-set",
                         choices=("a1_diagonal", "a1_diagonal_turn", "a1_diagonal_omni", "a1_diagonal_multispeed",
-                                 "a1_procedural_omni", "upstream_trot", "upstream", "a1_trot", "a1_trot_fwd", "a1_locomotion"),
+                                 "a1_procedural_omni", "a1_procedural_stair_omni", "go2_procedural_omni",
+                                 "upstream_trot", "upstream", "a1_trot", "a1_trot_fwd", "a1_locomotion"),
                         help="Preset local third_party A1 mocap subset or procedural omni gait when --amp-motions is omitted")
     parser.add_argument("--amp-obs-mode", choices=("wmp30", "joint24", "full43"), default="wmp30",
                         help="Observation layout for policy and expert AMP transitions")
@@ -175,6 +182,8 @@ def parse_args(argv=None):
         parser.error("--cmd-curriculum-step must be positive and finite")
     if not 0 < args.cmd_curriculum_threshold <= 1:
         parser.error("--cmd-curriculum-threshold must be in (0, 1]")
+    if not args.lr_min > 0:
+        parser.error("--lr-min must be positive")
     if not args.max_lr > 0:
         parser.error("--max-lr must be positive")
     if min(args.num_envs, args.steps, args.iterations, args.calibration_interval,
@@ -210,6 +219,7 @@ def parse_args(argv=None):
         "log_std_lr_scale", "swap_temperature", "swap_reduction", "target_mode", "ticks", "en_pop_dim",
         "actor_widths", "actor_norm", "actor_threshold", "actor_readout_mode", "actor_surrogate", "en_mean_range",
         "en_std", "freeze_encoder", "actor_intra_feedback", "actor_weight_decay",
+        "multiscale_beta", "dual_spike_trace_readout", "actor_proprio_error",
     )
     if args.method != "s-him" and (
         any(getattr(args, key) != smoke[key] for key in shim_only if key != "en_std")

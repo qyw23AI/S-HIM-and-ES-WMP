@@ -1,0 +1,974 @@
+{
+  "L4": {
+    "probes": {
+      "0": {
+        "test_positive": 9,
+        "test_count": 737,
+        "obs": 0.5238133720892342,
+        "latent": 0.016033642015736205,
+        "obs_latent": 0.504559071900184,
+        "shuffled": 0.4328869223156137
+      },
+      "1": {
+        "test_positive": 9,
+        "test_count": 737,
+        "obs": 0.4515794646089896,
+        "latent": 0.07413779119718208,
+        "obs_latent": 0.3969727492445669,
+        "shuffled": 0.4366894721138228
+      },
+      "2": {
+        "test_positive": 15,
+        "test_count": 737,
+        "obs": 0.8496004635665653,
+        "latent": 0.3292248195980608,
+        "obs_latent": 0.8719861799058276,
+        "shuffled": 0.8478992859277147
+      },
+      "3": {
+        "test_positive": 13,
+        "test_count": 737,
+        "obs": 0.5068995862816,
+        "latent": 0.08071136865626324,
+        "obs_latent": 0.39646353798846107,
+        "shuffled": 0.514524579123579
+      },
+      "4": {
+        "test_positive": 72,
+        "test_count": 737,
+        "obs": 0.38440270654486514,
+        "latent": 0.2555704540335577,
+        "obs_latent": 0.4316352350909028,
+        "shuffled": 0.3593275151931083
+      }
+    },
+    "interventions": [
+      {
+        "rollout": "shimcheck_L4_0",
+        "delay_ms": 20,
+        "latent_cosine_from_pre": 0.29903143644332886,
+        "joint_target_change_rad_by_leg": [
+          0.0630057156085968,
+          0.09786653518676758,
+          0.029894402250647545,
+          0.09547548741102219
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_0",
+        "delay_ms": 80,
+        "latent_cosine_from_pre": 0.16477246582508087,
+        "joint_target_change_rad_by_leg": [
+          0.06694682687520981,
+          0.050709519535303116,
+          0.10423412173986435,
+          0.08166514337062836
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_0",
+        "delay_ms": 160,
+        "latent_cosine_from_pre": 0.4453716278076172,
+        "joint_target_change_rad_by_leg": [
+          0.0724298357963562,
+          0.09614025056362152,
+          0.03639962896704674,
+          0.08023088425397873
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_0",
+        "delay_ms": 240,
+        "latent_cosine_from_pre": 0.8246632218360901,
+        "joint_target_change_rad_by_leg": [
+          0.057878635823726654,
+          0.02631746418774128,
+          0.053441502153873444,
+          0.054735422134399414
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_1",
+        "delay_ms": 20,
+        "latent_cosine_from_pre": 0.39523327350616455,
+        "joint_target_change_rad_by_leg": [
+          0.032616082578897476,
+          0.06329550594091415,
+          0.05249482020735741,
+          0.03136333078145981
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_1",
+        "delay_ms": 80,
+        "latent_cosine_from_pre": 0.11634153872728348,
+        "joint_target_change_rad_by_leg": [
+          0.10630309581756592,
+          0.14333702623844147,
+          0.1659659743309021,
+          0.18198499083518982
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_1",
+        "delay_ms": 160,
+        "latent_cosine_from_pre": 0.34748345613479614,
+        "joint_target_change_rad_by_leg": [
+          0.06054404750466347,
+          0.07392317801713943,
+          0.06817831099033356,
+          0.07037781178951263
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_1",
+        "delay_ms": 240,
+        "latent_cosine_from_pre": 0.8326240181922913,
+        "joint_target_change_rad_by_leg": [
+          0.02914240024983883,
+          0.05802081152796745,
+          0.031180746853351593,
+          0.036140162497758865
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_2",
+        "delay_ms": 20,
+        "latent_cosine_from_pre": 0.930871844291687,
+        "joint_target_change_rad_by_leg": [
+          0.02605876699090004,
+          0.027325602248311043,
+          0.023928502574563026,
+          0.03251113370060921
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_2",
+        "delay_ms": 80,
+        "latent_cosine_from_pre": 0.730150043964386,
+        "joint_target_change_rad_by_leg": [
+          0.032241083681583405,
+          0.025524228811264038,
+          0.048900797963142395,
+          0.07698318362236023
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_2",
+        "delay_ms": 160,
+        "latent_cosine_from_pre": 0.24787479639053345,
+        "joint_target_change_rad_by_leg": [
+          0.190328449010849,
+          0.24900513887405396,
+          0.1639586240053177,
+          0.184463232755661
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_2",
+        "delay_ms": 240,
+        "latent_cosine_from_pre": 0.9672929048538208,
+        "joint_target_change_rad_by_leg": [
+          0.012781590223312378,
+          0.020542917773127556,
+          0.0500028133392334,
+          0.0679040402173996
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_3",
+        "delay_ms": 20,
+        "latent_cosine_from_pre": 0.8085975646972656,
+        "joint_target_change_rad_by_leg": [
+          0.055938977748155594,
+          0.08004432916641235,
+          0.02615070715546608,
+          0.05040900409221649
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_3",
+        "delay_ms": 80,
+        "latent_cosine_from_pre": 0.3463706970214844,
+        "joint_target_change_rad_by_leg": [
+          0.09639017283916473,
+          0.10208196938037872,
+          0.09028994292020798,
+          0.06941814720630646
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_3",
+        "delay_ms": 160,
+        "latent_cosine_from_pre": 0.2533976435661316,
+        "joint_target_change_rad_by_leg": [
+          0.195393905043602,
+          0.0871100202202797,
+          0.18460893630981445,
+          0.21594958007335663
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_3",
+        "delay_ms": 240,
+        "latent_cosine_from_pre": 0.8163638710975647,
+        "joint_target_change_rad_by_leg": [
+          0.08073833584785461,
+          0.053739577531814575,
+          0.02382495068013668,
+          0.017874281853437424
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_4",
+        "delay_ms": 20,
+        "latent_cosine_from_pre": 0.23848512768745422,
+        "joint_target_change_rad_by_leg": [
+          0.05523400381207466,
+          0.13988381624221802,
+          0.05150820314884186,
+          0.1804182082414627
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_4",
+        "delay_ms": 80,
+        "latent_cosine_from_pre": 0.12483973056077957,
+        "joint_target_change_rad_by_leg": [
+          0.05079580470919609,
+          0.10741842538118362,
+          0.07439901679754257,
+          0.15260660648345947
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_4",
+        "delay_ms": 160,
+        "latent_cosine_from_pre": 0.5048720240592957,
+        "joint_target_change_rad_by_leg": [
+          0.05599432438611984,
+          0.2212189882993698,
+          0.08801208436489105,
+          0.03661647439002991
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_4",
+        "delay_ms": 240,
+        "latent_cosine_from_pre": 0.9758402705192566,
+        "joint_target_change_rad_by_leg": [
+          0.026894155889749527,
+          0.03633576259016991,
+          0.04424556717276573,
+          0.026627996936440468
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_5",
+        "delay_ms": 20,
+        "latent_cosine_from_pre": 0.6222259998321533,
+        "joint_target_change_rad_by_leg": [
+          0.03385931998491287,
+          0.07433877140283585,
+          0.10889153182506561,
+          0.057581063359975815
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_5",
+        "delay_ms": 80,
+        "latent_cosine_from_pre": 0.4710903465747833,
+        "joint_target_change_rad_by_leg": [
+          0.24333012104034424,
+          0.03851835057139397,
+          0.11757045239210129,
+          0.06244195997714996
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_5",
+        "delay_ms": 160,
+        "latent_cosine_from_pre": 0.3967151939868927,
+        "joint_target_change_rad_by_leg": [
+          0.03475753590464592,
+          0.15389233827590942,
+          0.06809404492378235,
+          0.06910621374845505
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_5",
+        "delay_ms": 240,
+        "latent_cosine_from_pre": 0.8934136629104614,
+        "joint_target_change_rad_by_leg": [
+          0.08692620694637299,
+          0.04584456980228424,
+          0.051693595945835114,
+          0.14621761441230774
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_6",
+        "delay_ms": 20,
+        "latent_cosine_from_pre": 0.2982945442199707,
+        "joint_target_change_rad_by_leg": [
+          0.049973562359809875,
+          0.14089910686016083,
+          0.08836133033037186,
+          0.013797600753605366
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_6",
+        "delay_ms": 80,
+        "latent_cosine_from_pre": 0.5636355876922607,
+        "joint_target_change_rad_by_leg": [
+          0.04784340038895607,
+          0.08228468894958496,
+          0.11137080937623978,
+          0.018696077167987823
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_6",
+        "delay_ms": 160,
+        "latent_cosine_from_pre": 0.942368745803833,
+        "joint_target_change_rad_by_leg": [
+          0.07079537212848663,
+          0.1042514517903328,
+          0.06852292269468307,
+          0.04783305898308754
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_6",
+        "delay_ms": 240,
+        "latent_cosine_from_pre": 0.3175213038921356,
+        "joint_target_change_rad_by_leg": [
+          0.1474183350801468,
+          0.07644272595643997,
+          0.09752577543258667,
+          0.1477668732404709
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_7",
+        "delay_ms": 20,
+        "latent_cosine_from_pre": 0.6885684728622437,
+        "joint_target_change_rad_by_leg": [
+          0.08184592425823212,
+          0.0694977268576622,
+          0.055861715227365494,
+          0.07872265577316284
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_7",
+        "delay_ms": 80,
+        "latent_cosine_from_pre": 0.5788743495941162,
+        "joint_target_change_rad_by_leg": [
+          0.04436090216040611,
+          0.07248859852552414,
+          0.07215781509876251,
+          0.04099360480904579
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_7",
+        "delay_ms": 160,
+        "latent_cosine_from_pre": 0.6265949010848999,
+        "joint_target_change_rad_by_leg": [
+          0.0927693098783493,
+          0.11314770579338074,
+          0.10854532569646835,
+          0.09893450886011124
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_7",
+        "delay_ms": 240,
+        "latent_cosine_from_pre": 0.8103400468826294,
+        "joint_target_change_rad_by_leg": [
+          0.0497286282479763,
+          0.06559717655181885,
+          0.028201337903738022,
+          0.07193247228860855
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_8",
+        "delay_ms": 20,
+        "latent_cosine_from_pre": 0.5057132840156555,
+        "joint_target_change_rad_by_leg": [
+          0.022205060347914696,
+          0.05601704493165016,
+          0.025874385610222816,
+          0.047409508377313614
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_8",
+        "delay_ms": 80,
+        "latent_cosine_from_pre": 0.19274522364139557,
+        "joint_target_change_rad_by_leg": [
+          0.10067348927259445,
+          0.30091992020606995,
+          0.3221627473831177,
+          0.08884844183921814
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_8",
+        "delay_ms": 160,
+        "latent_cosine_from_pre": 0.4563217759132385,
+        "joint_target_change_rad_by_leg": [
+          0.10695186257362366,
+          0.13159607350826263,
+          0.08378973603248596,
+          0.13101725280284882
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_8",
+        "delay_ms": 240,
+        "latent_cosine_from_pre": 0.9225789308547974,
+        "joint_target_change_rad_by_leg": [
+          0.03142239898443222,
+          0.026388967409729958,
+          0.07722201198339462,
+          0.022972581908106804
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_9",
+        "delay_ms": 20,
+        "latent_cosine_from_pre": 0.24246402084827423,
+        "joint_target_change_rad_by_leg": [
+          0.0617046058177948,
+          0.09999483078718185,
+          0.1676744818687439,
+          0.10758329182863235
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_9",
+        "delay_ms": 80,
+        "latent_cosine_from_pre": 0.8329571485519409,
+        "joint_target_change_rad_by_leg": [
+          0.01146097294986248,
+          0.13883616030216217,
+          0.10109470039606094,
+          0.020382555201649666
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_9",
+        "delay_ms": 160,
+        "latent_cosine_from_pre": 0.7765605449676514,
+        "joint_target_change_rad_by_leg": [
+          0.03039759397506714,
+          0.16976632177829742,
+          0.1093449518084526,
+          0.08091924339532852
+        ]
+      },
+      {
+        "rollout": "shimcheck_L4_9",
+        "delay_ms": 240,
+        "latent_cosine_from_pre": 0.3277376592159271,
+        "joint_target_change_rad_by_leg": [
+          0.12854774296283722,
+          0.08969822525978088,
+          0.14644458889961243,
+          0.1921701729297638
+        ]
+      }
+    ]
+  },
+  "D6": {
+    "probes": {
+      "0": {
+        "test_positive": 32,
+        "test_count": 1439,
+        "obs": 0.6597759768198338,
+        "latent": 0.1822764396632894,
+        "obs_latent": 0.6681793425122656,
+        "shuffled": 0.6610299556360226
+      },
+      "1": {
+        "test_positive": 542,
+        "test_count": 1439,
+        "obs": 0.9829458414589196,
+        "latent": 0.8951876157812098,
+        "obs_latent": 0.9845226523499137,
+        "shuffled": 0.9822703193569653
+      },
+      "2": {
+        "test_positive": 13,
+        "test_count": 1439,
+        "obs": 0.5695821826227622,
+        "latent": 0.034431573048560586,
+        "obs_latent": 0.566374195023787,
+        "shuffled": 0.5741106415122827
+      },
+      "3": {
+        "test_positive": 66,
+        "test_count": 1439,
+        "obs": 0.9142945938785063,
+        "latent": 0.2228505537018503,
+        "obs_latent": 0.916912875299528,
+        "shuffled": 0.9138911391807635
+      },
+      "4": {
+        "test_positive": 633,
+        "test_count": 1439,
+        "obs": 0.7732135408498699,
+        "latent": 0.6396326584546522,
+        "obs_latent": 0.7293784828484674,
+        "shuffled": 0.7730067502408031
+      }
+    },
+    "interventions": [
+      {
+        "rollout": "shimcheck_D6_0",
+        "delay_ms": 20,
+        "latent_cosine_from_pre": 0.19501274824142456,
+        "joint_target_change_rad_by_leg": [
+          0.05090748146176338,
+          0.04880217835307121,
+          0.07668253034353256,
+          0.03530897945165634
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_0",
+        "delay_ms": 80,
+        "latent_cosine_from_pre": -0.2698459029197693,
+        "joint_target_change_rad_by_leg": [
+          0.027173344045877457,
+          0.02913338504731655,
+          0.041787758469581604,
+          0.07313994318246841
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_0",
+        "delay_ms": 160,
+        "latent_cosine_from_pre": -0.5213781595230103,
+        "joint_target_change_rad_by_leg": [
+          0.06949255615472794,
+          0.035683754831552505,
+          0.057302817702293396,
+          0.09206895530223846
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_0",
+        "delay_ms": 240,
+        "latent_cosine_from_pre": -0.31144699454307556,
+        "joint_target_change_rad_by_leg": [
+          0.06949815899133682,
+          0.021753262728452682,
+          0.036482073366642,
+          0.04312775284051895
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_1",
+        "delay_ms": 20,
+        "latent_cosine_from_pre": 0.7567223310470581,
+        "joint_target_change_rad_by_leg": [
+          0.0379817821085453,
+          0.06518308073282242,
+          0.07269298285245895,
+          0.01812356896698475
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_1",
+        "delay_ms": 80,
+        "latent_cosine_from_pre": 0.1137877106666565,
+        "joint_target_change_rad_by_leg": [
+          0.02618686482310295,
+          0.03372815623879433,
+          0.03752520680427551,
+          0.04495930299162865
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_1",
+        "delay_ms": 160,
+        "latent_cosine_from_pre": -0.24289706349372864,
+        "joint_target_change_rad_by_leg": [
+          0.02301570400595665,
+          0.06148029491305351,
+          0.07941330969333649,
+          0.048610150814056396
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_1",
+        "delay_ms": 240,
+        "latent_cosine_from_pre": -0.30590033531188965,
+        "joint_target_change_rad_by_leg": [
+          0.06609613448381424,
+          0.025885209441184998,
+          0.0346740260720253,
+          0.014205224812030792
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_2",
+        "delay_ms": 20,
+        "latent_cosine_from_pre": 0.42216384410858154,
+        "joint_target_change_rad_by_leg": [
+          0.03920687362551689,
+          0.065926194190979,
+          0.04003755375742912,
+          0.022196684032678604
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_2",
+        "delay_ms": 80,
+        "latent_cosine_from_pre": 0.02751772105693817,
+        "joint_target_change_rad_by_leg": [
+          0.0654975026845932,
+          0.06872908771038055,
+          0.05241452902555466,
+          0.040523331612348557
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_2",
+        "delay_ms": 160,
+        "latent_cosine_from_pre": 0.025477252900600433,
+        "joint_target_change_rad_by_leg": [
+          0.05409177765250206,
+          0.093960240483284,
+          0.07875766605138779,
+          0.023235058411955833
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_2",
+        "delay_ms": 240,
+        "latent_cosine_from_pre": 0.09690964221954346,
+        "joint_target_change_rad_by_leg": [
+          0.07261499762535095,
+          0.09042046964168549,
+          0.08327608555555344,
+          0.09403602033853531
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_3",
+        "delay_ms": 20,
+        "latent_cosine_from_pre": 0.36665794253349304,
+        "joint_target_change_rad_by_leg": [
+          0.037278711795806885,
+          0.07371796667575836,
+          0.043912023305892944,
+          0.022805657237768173
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_3",
+        "delay_ms": 80,
+        "latent_cosine_from_pre": -0.12758642435073853,
+        "joint_target_change_rad_by_leg": [
+          0.0823555588722229,
+          0.07528407871723175,
+          0.0681617259979248,
+          0.04516565054655075
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_3",
+        "delay_ms": 160,
+        "latent_cosine_from_pre": -0.1977001428604126,
+        "joint_target_change_rad_by_leg": [
+          0.07887475192546844,
+          0.1907988339662552,
+          0.0924629494547844,
+          0.06350990384817123
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_3",
+        "delay_ms": 240,
+        "latent_cosine_from_pre": -0.12288111448287964,
+        "joint_target_change_rad_by_leg": [
+          0.05371677502989769,
+          0.10756752640008926,
+          0.11846332997083664,
+          0.09333626180887222
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_4",
+        "delay_ms": 20,
+        "latent_cosine_from_pre": 0.572066068649292,
+        "joint_target_change_rad_by_leg": [
+          0.0526626780629158,
+          0.046804916113615036,
+          0.02779766358435154,
+          0.010212882421910763
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_4",
+        "delay_ms": 80,
+        "latent_cosine_from_pre": 0.07478918135166168,
+        "joint_target_change_rad_by_leg": [
+          0.07591304183006287,
+          0.07654422521591187,
+          0.056196942925453186,
+          0.034951549023389816
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_4",
+        "delay_ms": 160,
+        "latent_cosine_from_pre": 0.014658883213996887,
+        "joint_target_change_rad_by_leg": [
+          0.048144564032554626,
+          0.08030589669942856,
+          0.05571019649505615,
+          0.06099386885762215
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_4",
+        "delay_ms": 240,
+        "latent_cosine_from_pre": 0.07891206443309784,
+        "joint_target_change_rad_by_leg": [
+          0.030896509066224098,
+          0.0635300725698471,
+          0.08040247112512589,
+          0.09821918606758118
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_5",
+        "delay_ms": 20,
+        "latent_cosine_from_pre": 0.5355581045150757,
+        "joint_target_change_rad_by_leg": [
+          0.05882639065384865,
+          0.0635281354188919,
+          0.020508967339992523,
+          0.02251220867037773
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_5",
+        "delay_ms": 80,
+        "latent_cosine_from_pre": 0.038794055581092834,
+        "joint_target_change_rad_by_leg": [
+          0.050175741314888,
+          0.05379856377840042,
+          0.04779801145195961,
+          0.0285513773560524
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_5",
+        "delay_ms": 160,
+        "latent_cosine_from_pre": -0.09655807167291641,
+        "joint_target_change_rad_by_leg": [
+          0.05797682702541351,
+          0.13521821796894073,
+          0.1017264798283577,
+          0.054955556988716125
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_5",
+        "delay_ms": 240,
+        "latent_cosine_from_pre": 0.004786428064107895,
+        "joint_target_change_rad_by_leg": [
+          0.08029896765947342,
+          0.06927008181810379,
+          0.10633326321840286,
+          0.11039825528860092
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_6",
+        "delay_ms": 20,
+        "latent_cosine_from_pre": 0.8965500593185425,
+        "joint_target_change_rad_by_leg": [
+          0.02782159112393856,
+          0.028005817905068398,
+          0.015349987894296646,
+          0.023014530539512634
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_6",
+        "delay_ms": 80,
+        "latent_cosine_from_pre": 0.3422119915485382,
+        "joint_target_change_rad_by_leg": [
+          0.07454235106706619,
+          0.05010273680090904,
+          0.048333413898944855,
+          0.04718812555074692
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_6",
+        "delay_ms": 160,
+        "latent_cosine_from_pre": -0.3975926637649536,
+        "joint_target_change_rad_by_leg": [
+          0.10408631712198257,
+          0.05810502544045448,
+          0.08630489557981491,
+          0.06324242055416107
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_6",
+        "delay_ms": 240,
+        "latent_cosine_from_pre": 0.15456019341945648,
+        "joint_target_change_rad_by_leg": [
+          0.050454553216695786,
+          0.06799650192260742,
+          0.014920278452336788,
+          0.05706242844462395
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_7",
+        "delay_ms": 20,
+        "latent_cosine_from_pre": 0.868809700012207,
+        "joint_target_change_rad_by_leg": [
+          0.020969294011592865,
+          0.029232986271381378,
+          0.016025932505726814,
+          0.0471307747066021
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_7",
+        "delay_ms": 80,
+        "latent_cosine_from_pre": 0.37023985385894775,
+        "joint_target_change_rad_by_leg": [
+          0.10585164278745651,
+          0.12712956964969635,
+          0.07910272479057312,
+          0.016126135364174843
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_7",
+        "delay_ms": 160,
+        "latent_cosine_from_pre": 0.05805914103984833,
+        "joint_target_change_rad_by_leg": [
+          0.07481665909290314,
+          0.09410316497087479,
+          0.06837378442287445,
+          0.048776786774396896
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_7",
+        "delay_ms": 240,
+        "latent_cosine_from_pre": 0.03312519192695618,
+        "joint_target_change_rad_by_leg": [
+          0.061397258192300797,
+          0.09914466738700867,
+          0.10676851123571396,
+          0.07737977057695389
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_8",
+        "delay_ms": 20,
+        "latent_cosine_from_pre": 0.4598037600517273,
+        "joint_target_change_rad_by_leg": [
+          0.009945441037416458,
+          0.06732268631458282,
+          0.021820398047566414,
+          0.02659362368285656
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_8",
+        "delay_ms": 80,
+        "latent_cosine_from_pre": 0.09854612499475479,
+        "joint_target_change_rad_by_leg": [
+          0.05541719123721123,
+          0.04682062193751335,
+          0.06610797345638275,
+          0.00854451209306717
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_8",
+        "delay_ms": 160,
+        "latent_cosine_from_pre": -0.10475392639636993,
+        "joint_target_change_rad_by_leg": [
+          0.10397215187549591,
+          0.09119191765785217,
+          0.1093367487192154,
+          0.04069115221500397
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_8",
+        "delay_ms": 240,
+        "latent_cosine_from_pre": -0.14063936471939087,
+        "joint_target_change_rad_by_leg": [
+          0.14249219000339508,
+          0.16680076718330383,
+          0.08770119398832321,
+          0.049553047865629196
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_9",
+        "delay_ms": 20,
+        "latent_cosine_from_pre": 0.8277091383934021,
+        "joint_target_change_rad_by_leg": [
+          0.013618957251310349,
+          0.02699490264058113,
+          0.026865214109420776,
+          0.03318905830383301
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_9",
+        "delay_ms": 80,
+        "latent_cosine_from_pre": 0.18709376454353333,
+        "joint_target_change_rad_by_leg": [
+          0.10195036232471466,
+          0.07237337529659271,
+          0.04145709052681923,
+          0.07567407935857773
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_9",
+        "delay_ms": 160,
+        "latent_cosine_from_pre": -0.37291666865348816,
+        "joint_target_change_rad_by_leg": [
+          0.09218065440654755,
+          0.06337742507457733,
+          0.08471611142158508,
+          0.030019745230674744
+        ]
+      },
+      {
+        "rollout": "shimcheck_D6_9",
+        "delay_ms": 240,
+        "latent_cosine_from_pre": -0.06782195717096329,
+        "joint_target_change_rad_by_leg": [
+          0.059469662606716156,
+          0.07581856846809387,
+          0.028705066069960594,
+          0.007327090483158827
+        ]
+      }
+    ]
+  }
+}
