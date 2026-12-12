@@ -100,6 +100,9 @@ def parse_args(argv=None):
     parser.add_argument("--aux-learning-rate", type=float, help="Auxiliary estimator learning rate")
     parser.add_argument("--snn-fusion", choices=("off", "grsn", "lif", "both"), default="off",
                         help="Opt into FP32 CUDA training kernels (requires Triton, default off)")
+    parser.add_argument("--snn-temporal", action="store_true", help="Fuse the NLIF readout across ticks")
+    parser.add_argument("--snn-cuda-graphs", action="store_true", help="Replay fixed-shape S-HIM subgraphs")
+    parser.add_argument("--snn-defer-sync", action="store_true", help="Batch S-HIM validation and metric transfers")
     parser.add_argument("--aux-samples", type=int, default=None,
                         help="Distinct S-HIM transitions per rollout (default all, 0 = all, 8192 = old cap). "
                              "Explicit selection resets automatic grouping unless --aux-accumulation is given.")
@@ -228,8 +231,13 @@ def parse_args(argv=None):
         parser.error("--ppo-rollout-features requires --paper-training")
     if args.paper_training and (args.method != "s-him" or args.eval):
         parser.error("--paper-training requires S-HIM training")
-    if args.snn_fusion != "off" and (args.method != "s-him" or args.eval):
-        parser.error("--snn-fusion requires S-HIM training")
+    if (args.snn_fusion != "off" or args.snn_temporal or args.snn_cuda_graphs or args.snn_defer_sync) and (
+            args.method != "s-him" or args.eval):
+        parser.error("Spiking kernel and synchronization options require S-HIM training")
+    if args.snn_temporal and args.snn_fusion not in ("lif", "both"):
+        parser.error("--snn-temporal requires --snn-fusion lif or both")
+    if args.snn_cuda_graphs and not (args.paper_training and args.ppo_rollout_features and args.freeze_aux_estimator_stats):
+        parser.error("--snn-cuda-graphs requires paper training with rollout features and frozen auxiliary statistics")
     if any(x is not None for x in (args.aux_samples, args.aux_epochs, args.aux_accumulation)):
         if args.method != "s-him" or args.eval:
             parser.error("Estimator sampling options require S-HIM training")

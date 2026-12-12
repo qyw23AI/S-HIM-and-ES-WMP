@@ -120,12 +120,17 @@ class LIFActor(nn.Module):
             if index == last and self.readout_mode == "nlif":
                 # Non-spiking LIF readout integrates binary hidden spikes across ticks without firing or resetting.
                 # [教学] NLIF 输出头：膜电位按 0.5 衰减积分隐藏层传来的二值脉冲电流，对 T 个微步膜电位取均值后解码连续动作
-                voltage = torch.zeros_like(current[:, 0])
-                membranes = []
-                for tick in current.unbind(1):
-                    voltage = 0.5 * voltage + tick
-                    membranes.append(voltage)
-                membrane_mean = torch.stack(membranes, dim=1).mean(dim=1)
+                fused_nlif = getattr(self, "_fused_nlif", None)
+                if fused_nlif is not None and not record_stats and statistics == "fixed":
+                    membrane_sequence = fused_nlif(current)
+                else:
+                    voltage = torch.zeros_like(current[:, 0])
+                    membranes = []
+                    for tick in current.unbind(1):
+                        voltage = 0.5 * voltage + tick
+                        membranes.append(voltage)
+                    membrane_sequence = torch.stack(membranes, dim=1)
+                membrane_mean = membrane_sequence.mean(dim=1)
                 return self.readout(membrane_mean.reshape(obs.shape[0], self.actions, -1)).squeeze(-1), rates, silent
             recurrent = self.recurrent[index] if self.recurrent is not None and index < last else None
             fused = getattr(self, "_fused_sequence", None)

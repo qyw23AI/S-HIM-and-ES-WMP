@@ -38,8 +38,16 @@ def ppo_update(mean, value, log_std, optimizer, batch, epochs=4, minibatches=4, 
                old_mu=None, old_sigma=None, desired_kl=None, lr_min=1e-5, lr_max=1e-2,
                max_grad_norm=1.0, separate_grad_clip=False, actor_params=None, critic_params=None,
                std_params=None, return_metrics=False, entropy_coef=0.01, max_log_std=2.0,
-               clip_param=0.2, value_loss_coef=1.0, use_clipped_value_loss=True):
-    """Execute clipped PPO policy/value updates with optional microbatching and adaptive KL scheduling."""
+               clip_param=0.2, value_loss_coef=1.0, use_clipped_value_loss=True, defer_metrics=False):
+    """Execute PPO with optional batched distribution checks and deferred logging.
+
+    --- [教学导读] ---
+    每个微批构造正态分布和计算 log_prob 时，默认会分别检查均值、标准差和动作。
+    在 GPU 上将这些布尔值逐个转回 Python 会多次等待队列。开启 defer_metrics 时，
+    每个优化器步先在设备上汇总这三类检查，更新前统一判定。KL 调参和非有限梯度
+    拒绝仍在原步骤执行。只用于日志的标量在整轮结束时一起传回，仍按原顺序用
+    Python 双精度计算相对更新量与平均值，不改变损失、梯度累积或裁剪。
+    """
     obs, critic, action, old_logp, old_value, target, advantage = batch
     loss_total = torch.zeros((), device=obs.device)
     updates = 0
@@ -47,22 +55,44 @@ def ppo_update(mean, value, log_std, optimizer, batch, epochs=4, minibatches=4, 
     actor_gns, critic_gns, std_gns = [], [], []
     actor_upds, critic_upds, std_upds = [], [], []
     preds_all, targets_all = [], []
+    pending, scalars = [], []
+
+    def _record(series, value, baseline=None):
+        if defer_metrics:
+            pending.append((series, baseline is not None))
+            scalars.append(value.detach())
+            if baseline is not None:
+                scalars.append(baseline.detach())
+        else:
+            series.append(float(value) if baseline is None else float(value) / max(float(baseline), 1e-12))
 
     def _norm(params):
         vals = [p.detach().square().sum() for p in params]
-        return float(torch.stack(vals).sum().sqrt()) if vals else 0.0
+        return torch.stack(vals).sum().sqrt() if vals else loss_total.new_zeros(())
 
     def _grad_norm(params):
         vals = [p.grad.detach().square().sum() for p in params if p.grad is not None]
-        return float(torch.stack(vals).sum().sqrt()) if vals else 0.0
+        return torch.stack(vals).sum().sqrt() if vals else loss_total.new_zeros(())
+
+    def _relative_update(series, params, before):
+        delta = torch.stack([(p - b).square().sum() for p, b in zip(params, before)]).sum().sqrt()
+        _record(series, delta, _norm(before))
 
     for _ in range(epochs):
         for rows in torch.randperm(len(obs), device=obs.device).chunk(minibatches):
             optimizer.zero_grad(set_to_none=True)
             mb_kls, mb_clips, mb_ents = [], [], []
+            valid = []
             for indices in rows.split(microbatch or len(rows)):
-                distribution = Normal(mean(obs[indices], critic[indices]), log_std.clamp(-5, max_log_std).exp())
-                ratio = (distribution.log_prob(action[indices]).sum(-1) - old_logp[indices]).exp()
+                distribution = Normal(mean(obs[indices], critic[indices]), log_std.clamp(-5, max_log_std).exp(),
+                                      validate_args=False if defer_metrics else None)
+                actions = action[indices]
+                if defer_metrics:
+                    # [教学] 复用原分布的约束，先留在 GPU 上，避免每个微批都等待三次。
+                    valid.extend((Normal.arg_constraints["loc"].check(distribution.loc).all(),
+                                  Normal.arg_constraints["scale"].check(distribution.scale).all(),
+                                  Normal.support.check(actions).all()))
+                ratio = (distribution.log_prob(actions).sum(-1) - old_logp[indices]).exp()
                 clipped_ratio = ratio.clamp(1.0 - clip_param, 1.0 + clip_param)
                 policy_loss = -torch.minimum(ratio * advantage[indices], clipped_ratio * advantage[indices]).mean()
                 prediction = value(obs[indices], critic[indices]).reshape(-1)
@@ -93,12 +123,17 @@ def ppo_update(mean, value, log_std, optimizer, batch, epochs=4, minibatches=4, 
                             mb_ents.append(entropy_val)
                             preds_all.append(prediction.detach())
                             targets_all.append(target[indices].detach())
+            if valid and not torch.stack(valid).all():
+                raise ValueError("Invalid Normal location, scale or action in PPO minibatch")
             if mb_kls:
                 kl_all = torch.cat(mb_kls)
-                kl_mean = float(kl_all.mean())
-                kl_means.append(kl_mean)
+                if desired_kl is not None:
+                    kl_mean = float(kl_all.mean())
+                    kl_means.append(kl_mean)
+                else:
+                    _record(kl_means, kl_all.mean())
                 if return_metrics:
-                    kl_p95s.append(float(torch.quantile(kl_all.float(), 0.95)))
+                    _record(kl_p95s, torch.quantile(kl_all.float(), 0.95))
                 if desired_kl is not None:
                     base_lr = optimizer.param_groups[0]["lr"] / optimizer.param_groups[0].get("lr_scale", 1.0)
                     if kl_mean > desired_kl * 2.0:
@@ -109,11 +144,11 @@ def ppo_update(mean, value, log_std, optimizer, batch, epochs=4, minibatches=4, 
                         group["lr"] = base_lr * group.get("lr_scale", 1.0)
             if return_metrics:
                 if actor_params:
-                    actor_gns.append(_grad_norm(actor_params))
+                    _record(actor_gns, _grad_norm(actor_params))
                 if critic_params:
-                    critic_gns.append(_grad_norm(critic_params))
+                    _record(critic_gns, _grad_norm(critic_params))
                 if std_params:
-                    std_gns.append(_grad_norm(std_params))
+                    _record(std_gns, _grad_norm(std_params))
                 before_a = [p.detach().clone() for p in (actor_params or ())]
                 before_c = [p.detach().clone() for p in (critic_params or ())]
                 before_s = [p.detach().clone() for p in (std_params or ())]
@@ -131,23 +166,26 @@ def ppo_update(mean, value, log_std, optimizer, batch, epochs=4, minibatches=4, 
                     log_std.clamp_(max=max_log_std)
             if return_metrics:
                 if mb_clips:
-                    clip_fracs.append(float(torch.cat(mb_clips).mean()))
+                    _record(clip_fracs, torch.cat(mb_clips).mean())
                 if mb_ents:
-                    entropies.append(float(torch.cat(mb_ents).mean()))
+                    _record(entropies, torch.cat(mb_ents).mean())
                 with torch.no_grad():
                     if actor_params:
-                        delta = float(torch.stack([(p - b).square().sum() for p, b in zip(actor_params, before_a)]).sum().sqrt())
-                        actor_upds.append(delta / max(_norm(before_a), 1e-12))
+                        _relative_update(actor_upds, actor_params, before_a)
                     if critic_params:
-                        delta = float(torch.stack([(p - b).square().sum() for p, b in zip(critic_params, before_c)]).sum().sqrt())
-                        critic_upds.append(delta / max(_norm(before_c), 1e-12))
+                        _relative_update(critic_upds, critic_params, before_c)
                     if std_params:
-                        delta = float(torch.stack([(p - b).square().sum() for p, b in zip(std_params, before_s)]).sum().sqrt())
-                        std_upds.append(delta / max(_norm(before_s), 1e-12))
+                        _relative_update(std_upds, std_params, before_s)
             updates += 1
     avg_loss = float(loss_total / updates)
     if not return_metrics:
         return avg_loss
+    if pending:
+        # [教学] 保留原来的浮点除法和累加顺序，只把分散的小传输变为一次传输。
+        values = iter(torch.stack(scalars).tolist())
+        for series, relative in pending:
+            scalar = next(values)
+            series.append(scalar / max(next(values), 1e-12) if relative else scalar)
     explained_var = None
     if preds_all:
         p_cat, t_cat = torch.cat(preds_all).float(), torch.cat(targets_all).float()

@@ -208,7 +208,62 @@ def lif_sequence(inputs, recurrent, threshold):
     return torch.stack(pulses, dim=1)
 
 
-def configure_fusion(model, mode):
+@triton.jit
+def _nlif_scan(X, Y, N, SB, ST, SW, T: tl.constexpr, W: tl.constexpr,
+               REVERSE: tl.constexpr, BLOCK: tl.constexpr):
+    """Integrate one complete non-spiking readout trajectory per lane.
+
+    --- [教学导读] ---
+    每条线程沿一个神经元的时间轴递推，彼此之间无需通信。正向从第一步到最后一步，
+    反向按相反顺序传播。每次都先乘以 0.5 再加当前值，保留原来的 FP32 舍入点。
+    """
+    i = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
+    mask = i < N
+    batch, channel = i // W, i % W
+    state = tl.full((BLOCK,), 0.0, tl.float32)
+    for k in tl.static_range(T):
+        tick = T - 1 - k if REVERSE else k
+        x = tl.load(X + batch * SB + tick * ST + channel * SW, mask, 0.)
+        state = 0.5 * state + x
+        tl.store(Y + (batch * T + tick) * W + channel, state, mask)
+
+
+def _scan_readout(x, reverse):
+    """Write a contiguous time sequence from a possibly strided current or adjoint.
+
+    --- [教学导读] ---
+    逐维传入步长，使广播或非连续的电流和上游梯度无须先复制。输出布局与原先
+    torch.stack 的结果一致，后续仍按原次序对微步求均值。
+    """
+    batch, ticks, width = x.shape
+    n = batch * width
+    y = x.new_empty(x.shape)
+    if n:
+        _nlif_scan[(triton.cdiv(n, 256),)](x, y, n, *x.stride(), ticks, width, reverse, 256,
+                                             enable_fp_fusion=False)
+    return y
+
+
+class _NLIF(torch.autograd.Function):
+    """Integrate the temporal readout and its exact first-order adjoint.
+
+    --- [教学导读] ---
+    读出层没有发放与复位，故 V[t] = 0.5 V[t-1] + X[t]。若 g[t] 表示均值回传
+    给各步的直接梯度，电流梯度满足 d[t] = g[t] + 0.5 d[t+1]，末步之后为零。
+    雅可比与膜电位无关，反向不必存储正向状态。隐藏层的反馈矩阵仍逐步计算。
+    """
+    @staticmethod
+    def forward(ctx, x):
+        _check_inputs(x)
+        return _scan_readout(x, False)
+
+    @staticmethod
+    @once_differentiable
+    def backward(ctx, grad):
+        return _scan_readout(grad, True)
+
+
+def configure_fusion(model, mode, *, temporal=False):
     """Select training kernels without replacing modules, parameters, or state keys.
 
     --- [教学导读] ---
@@ -227,6 +282,9 @@ def configure_fusion(model, mode):
         raise ValueError("GRSN fusion requires recurrent cells")
     if use_lif and (not isinstance(model.actor, LIFActor) or model.actor.surrogate != "rect"):
         raise ValueError("LIF fusion requires a rectangular surrogate")
+    if temporal and (not use_lif or model.actor.readout_mode != "nlif"):
+        raise ValueError("Temporal fusion requires LIF fusion and an NLIF readout")
     for cell in cells:
         cell._fused_sequence = grsn_sequence if use_grsn else None
     model.actor._fused_sequence = lif_sequence if use_lif else None
+    model.actor._fused_nlif = _NLIF.apply if temporal else None

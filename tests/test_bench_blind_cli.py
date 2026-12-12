@@ -20,7 +20,15 @@ class BenchBlindCLITest(unittest.TestCase):
 
     def test_opt_in_fusion_is_training_only(self):
         task = ("--task", "s_him_go2_b0_reflex_climb")
-        self.assertEqual(self.parse(*task).snn_fusion, "off")
+        default = self.parse(*task)
+        self.assertEqual(default.snn_fusion, "off")
+        self.assertFalse(default.snn_temporal or default.snn_cuda_graphs or default.snn_defer_sync)
+        enabled = self.parse(*task, "--snn-fusion", "both", "--snn-temporal", "--snn-cuda-graphs", "--snn-defer-sync")
+        self.assertTrue(enabled.snn_temporal and enabled.snn_cuda_graphs and enabled.snn_defer_sync)
+        self.assertIsNone(enabled.aux_samples)
+        for option in (("--snn-temporal",), ("--snn-cuda-graphs", "--no-freeze-aux-estimator-stats")):
+            with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+                self.parse(*task, *option)
         for mode in ("lif", "grsn", "both"):
             args = self.parse(*task, "--snn-fusion", mode)
             self.assertEqual(args.snn_fusion, mode)

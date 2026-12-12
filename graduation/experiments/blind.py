@@ -45,7 +45,7 @@ def resolve_shim_budget(args, checkpoint):
 
 
 def update_shim_estimator(model, optimizer, parameters, histories, successors, *, samples,
-                          epochs, accumulation, microbatch, swap_weight, estimator_stats, diagnostics):
+                          epochs, accumulation, microbatch, swap_weight, estimator_stats, diagnostics, graphs=None):
     """Cover the rollout in up to four balanced updates per pass unless explicitly overridden.
 
     --- [教学导读] ---
@@ -75,10 +75,13 @@ def update_shim_estimator(model, optimizer, parameters, histories, successors, *
             for batch in chunks:
                 visits += len(batch)
                 last = visits == count * epochs
-                result = model.auxiliary_loss(
-                    histories[batch], successors[batch], swap_weight, estimator_stats=estimator_stats,
-                    return_metrics=diagnostics and last,
-                )
+                if graphs is not None and estimator_stats == "batch" and not (diagnostics and last):
+                    result = graphs.auxiliary(histories[batch], successors[batch])
+                else:
+                    result = model.auxiliary_loss(
+                        histories[batch], successors[batch], swap_weight, estimator_stats=estimator_stats,
+                        return_metrics=diagnostics and last,
+                    )
                 loss, regression, swap = result[:3]
                 if len(result) == 4:
                     metrics.update(result[3])
@@ -234,7 +237,7 @@ def run(args):
             if getattr(args, "snn_fusion", "off") != "off":
                 from graduation.methods.s_him.fusion import configure_fusion
 
-                configure_fusion(model, args.snn_fusion)
+                configure_fusion(model, args.snn_fusion, temporal=getattr(args, "snn_temporal", False))
             resolve_shim_budget(args, checkpoint)
             if not args.eval:
                 total = args.num_envs * args.steps
@@ -406,6 +409,12 @@ def run(args):
             return result.flatten(1)
 
         obs = history_observation(obs)
+        graphs = None
+        defer_sync = shim and getattr(args, "snn_defer_sync", False)
+        if shim and getattr(args, "snn_cuda_graphs", False):
+            from graduation.methods.s_him.graphs import TrainingGraphs
+
+            graphs = TrainingGraphs(model, args.swap_weight)
         meter = None
         if args.energy:
             if shim:
@@ -541,14 +550,25 @@ def run(args):
                         current_value = value(obs, critic_obs).reshape(-1)
                         with meter if meter else nullcontext():
                             if args.ppo_rollout_features and not warm:
-                                features = model.actor_input(obs)
+                                if graphs is not None:
+                                    features, action_mean = graphs.rollout(obs)
+                                else:
+                                    features = model.actor_input(obs)
+                                    action_mean = model.actor(features)
                                 feature_buffer = store_rollout_step(feature_buffer, (features,), tick, args.steps)
-                                action_mean = model.actor(features)
                             else:
                                 action_mean = mean(obs, None if perturbation_enabled else critic_obs)
                         action_sigma = scale.clamp(-5, max_log_std).exp().expand_as(action_mean)
-                        distribution = Normal(action_mean, action_sigma)
+                        batch_checks = defer_sync and not warm
+                        distribution = Normal(action_mean, action_sigma, validate_args=False if batch_checks else None)
                         action = distribution.mean if perturbation_enabled else distribution.sample()
+                        if batch_checks:
+                            # [教学] 合并三项合法性检查，异常动作仍在发送给环境之前拒绝。
+                            valid = (Normal.arg_constraints["loc"].check(action_mean).all()
+                                     & Normal.arg_constraints["scale"].check(action_sigma).all()
+                                     & Normal.support.check(action).all())
+                            if not valid:
+                                raise ValueError("Invalid rollout distribution or action")
                         if warm:
                             target_action = teacher.act_inference(obs)
                             teacher_actions.append(target_action)
@@ -562,7 +582,13 @@ def run(args):
                     nxt, successor, reward, done, extras, ids, terminal = adapter.step(action)
                     if log_reward_terms:
                         keep = ~done
-                        if keep.any():
+                        if defer_sync:
+                            # [教学] 每步只生成一次有效下标。保持筛选顺序和逐步求和的舍入点。
+                            good = keep.nonzero(as_tuple=True)[0]
+                            reward_term_steps += len(good)
+                            for k, v in env.core.episode_sums.items():
+                                reward_term_totals.setdefault(k, []).append((v[good] - prev_sums[k][good]).sum())
+                        elif keep.any():
                             reward_term_steps += int(keep.sum())
                             for k, v in env.core.episode_sums.items():
                                 reward_term_totals[k] = reward_term_totals.get(k, 0.0) + float((v[keep] - prev_sums[k][keep]).sum())
@@ -593,7 +619,7 @@ def run(args):
                         next_value = value(nxt, successor).reshape(-1)
                         next_value[done] = 0
                         timeout = extras["time_outs"][ids]
-                        if timeout.any():
+                        if (not defer_sync or len(ids)) and timeout.any():
                             next_value[ids[timeout]] = value(terminal[timeout, :width] if rma else nxt[ids[timeout]],
                                                             terminal[timeout]).reshape(-1)
                         buffer = store_rollout_step(buffer, (
@@ -632,6 +658,10 @@ def run(args):
                 statistics["command_range_y"] = [float(ry[0]), float(ry[1])]
             if reward_term_steps > 0:
                 denom = reward_term_steps * env.step_dt
+                if defer_sync:
+                    # [教学] 每个奖励分项仍按原先的时间顺序用 Python 双精度相加。
+                    values = torch.stack([torch.stack(v) for v in reward_term_totals.values()]).tolist()
+                    reward_term_totals = {k: sum(row) for k, row in zip(reward_term_totals, values)}
                 statistics["reward_per_second"] = {k: v / denom for k, v in reward_term_totals.items()}
             if impulse_velocity is not None:
                 statistics["mean_lateral_velocity_change_mps"] = impulse_velocity
@@ -689,6 +719,7 @@ def run(args):
                             samples=args.aux_samples, epochs=args.aux_epochs, accumulation=args.aux_accumulation,
                             microbatch=2048 if args.paper_training else 512, swap_weight=args.swap_weight,
                             estimator_stats="batch" if args.freeze_aux_estimator_stats else "adapt", diagnostics=due,
+                            graphs=graphs,
                         ))
                     else:
                         indices = torch.randperm(histories.shape[0] * histories.shape[1], device=args.device)
@@ -754,7 +785,8 @@ def run(args):
                                 policy_obs = original
                             else:
                                 policy_obs = torch.cat([model.actor_input(chunk) for chunk in policy_obs.split(4096)])
-                        policy_mean = lambda features, _: model.actor(features)
+                        actor = graphs.actor if graphs is not None else model.actor
+                        policy_mean = lambda features, _: actor(features)
                     ppo_loss, ppo_metrics = ppo_update(
                         policy_mean, value, model.log_std, optimizer,
                         (policy_obs, *map(flatten, (privileged, sampled, old_logp, old_value, target, advantage))),
@@ -774,6 +806,7 @@ def run(args):
                         return_metrics=True,
                         entropy_coef=args.entropy_coef,
                         max_log_std=max_log_std,
+                        defer_metrics=defer_sync,
                     )
                     statistics["ppo_loss"] = ppo_loss
                     statistics.update(ppo_metrics)

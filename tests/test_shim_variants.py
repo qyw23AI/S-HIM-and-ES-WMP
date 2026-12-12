@@ -42,6 +42,26 @@ class SHIMVariantsTest(unittest.TestCase):
         check((u - .7 * p, cur, p), _GRSN.apply(*args, .7), args)
 
     @unittest.skipUnless(torch.cuda.is_available() and importlib.util.find_spec("triton"), "CUDA + Triton")
+    def test_temporal_fusion_preserves_nlif_trajectory_and_adjoint(self):
+        from graduation.methods.s_him.fusion import _NLIF
+
+        torch.manual_seed(84)
+        for batch, ticks, width in ((13, 1, 25), (19, 3, 17), (37, 8, 60)):
+            with self.subTest(batch=batch, ticks=ticks, width=width):
+                x = torch.randn(batch, ticks, 2 * width, device="cuda")[:, :, ::2].requires_grad_()
+                grad = torch.randn(batch, width, ticks, device="cuda").transpose(1, 2)
+                voltage = torch.zeros_like(x[:, 0])
+                voltages = []
+                for tick in x.unbind(1):
+                    voltage = .5 * voltage + tick
+                    voltages.append(voltage)
+                reference = torch.stack(voltages, dim=1)
+                actual = _NLIF.apply(x)
+                torch.testing.assert_close(actual, reference, rtol=0, atol=0)
+                torch.testing.assert_close(torch.autograd.grad(actual, x, grad),
+                                           torch.autograd.grad(reference, x, grad), rtol=0, atol=0)
+
+    @unittest.skipUnless(torch.cuda.is_available() and importlib.util.find_spec("triton"), "CUDA + Triton")
     def test_fusion_preserves_recurrent_outputs_and_vjps(self):
         from graduation.methods.s_him.fusion import configure_fusion
 
@@ -55,8 +75,9 @@ class SHIMVariantsTest(unittest.TestCase):
         target = torch.randn(37, 238, device="cuda")
         weight = torch.randn(37, 12, device="cuda")
 
-        def run(mode):
-            configure_fusion(model, mode)
+        def run(mode, temporal=False):
+            configure_fusion(model, mode, temporal=temporal)
+            self.assertEqual(model.actor._fused_nlif is not None, temporal)
             self.assertEqual(keys, tuple(model.state_dict()))
             action = model.actor(obs)
             aux = model.auxiliary_loss(history, target, 1., estimator_stats="batch")[0]
@@ -67,8 +88,53 @@ class SHIMVariantsTest(unittest.TestCase):
             return action.detach(), aux.detach(), grads
 
         original = run("off")
-        for mode in ("grsn", "lif", "both", "off"):
-            torch.testing.assert_close(run(mode), original, rtol=0, atol=0)
+        for mode, temporal in (("grsn", False), ("lif", False), ("both", False),
+                               ("lif", True), ("both", True), ("off", False)):
+            with self.subTest(mode=mode, temporal=temporal):
+                torch.testing.assert_close(run(mode, temporal), original, rtol=0, atol=0)
+        with self.assertRaises(ValueError):
+            configure_fusion(model, "grsn", temporal=True)
+
+    @unittest.skipUnless(torch.cuda.is_available() and importlib.util.find_spec("triton"), "CUDA + Triton")
+    def test_graph_accumulation_live_weights_and_tail_batch(self):
+        from graduation.methods.s_him.fusion import configure_fusion
+        from graduation.methods.s_him.graphs import TrainingGraphs
+
+        torch.manual_seed(123)
+        ref = SHIM(45, 238, 12, history=6, actor_widths=(64, 32), ticks=8, actor_norm="none",
+                   actor_intra_feedback=True, actor_surrogate="rect", actor_threshold=.5,
+                   actor_readout_mode="nlif", grsn_threshold=.7).cuda()
+        net = copy.deepcopy(ref)
+        configure_fusion(ref, "both")
+        configure_fusion(net, "both", temporal=True)
+        graphs = TrainingGraphs(net, 1.)
+        for n in (37, 37, 37, 9, 37):
+            x = torch.randn(n, 270, device="cuda")
+            y = torch.randn(n, 238, device="cuda")
+            with torch.no_grad():
+                features, action = graphs.rollout(x)
+                torch.testing.assert_close(features, ref.actor_input(x), rtol=0, atol=0)
+                torch.testing.assert_close(action, ref(x), rtol=0, atol=0)
+            a = features.detach().clone().requires_grad_()
+            b = a.detach().clone().requires_grad_()
+            h, k = x.clone().requires_grad_(), x.clone().requires_grad_()
+            expected = ref.actor(a).square().mean() + ref.auxiliary_loss(h, y, 1., estimator_stats="batch")[0]
+            actual = graphs.actor(b).square().mean() + graphs.auxiliary(k, y)[0]
+            torch.testing.assert_close(expected, actual, rtol=0, atol=0)
+            expected.backward()
+            actual.backward()
+            torch.testing.assert_close((a.grad, h.grad), (b.grad, k.grad), rtol=0, atol=0)
+            for p, q in zip(ref.parameters(), net.parameters(), strict=True):
+                torch.testing.assert_close(p.grad, q.grad, rtol=0, atol=0)
+            if graphs.actor.replays == 3 and n == 37:
+                with torch.no_grad():
+                    for model in (ref, net):
+                        for p in model.parameters():
+                            if p.grad is not None:
+                                p.add_(p.grad, alpha=-1.e-4)
+                        model.zero_grad(set_to_none=True)
+                        model.calibrate(x)
+        self.assertEqual((graphs.actor.replays, graphs.rollout.replays, graphs.auxiliary.replays), (4, 4, 4))
 
     @torch.no_grad()
     def test_rollout_snapshots_reuse_storage_and_match_clone_then_stack(self):
