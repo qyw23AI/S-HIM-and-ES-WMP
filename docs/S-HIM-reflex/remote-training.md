@@ -2,7 +2,7 @@
 
 [Go2 专用训练包](../../artifacts/shim-reflex-1212/go2-training.tar.gz) · [算子融合验收](operator-fusion.md)
 
-已在本机新目录解压，使用现有 himloco 环境验证，13 项测试通过，含两个 CUDA 融合测试。64 环境、32 步、两轮 Isaac Lab 训练和导出通过。服务器的环境安装与连接仍需实际验证。压缩包 SHA256 为 `2b967e296af1040bb46eb45b90b7ab9b7a10b3bfda170a1f24791b4fc4e91892`。
+已在本机新目录解压，使用现有 himloco 环境验证，15 项测试通过，含时间融合和 CUDA Graph 跨微批梯度测试。64 环境、32 步、两轮 Isaac Lab 训练和导出通过。服务器的环境安装与连接仍需实际验证。压缩包 SHA256 为 `bf3fee7561d303e9d46e0da85b466abd01cf9e60f028b630d66e5c89c7d369f8`。
 
 ## 先拿到一台能用的机器
 
@@ -70,17 +70,17 @@ bash scripts/setup_shim_env.sh --skip-smoke
 PY="$HOME/.local/share/shim-mamba/envs/shim/bin/python"
 ```
 
-在项目根目录验证 CUDA 和梯度。重点看两个名称含 fusion 的 CUDA 测试实际运行通过。跳过表示尚未验证。
+在项目根目录验证 CUDA 和梯度。重点看名称含 fusion 和 graph 的 CUDA 测试实际运行通过。跳过表示尚未验证。
 
 ```bash
 "$PY" -c 'import torch,triton; print(torch.__version__,triton.__version__,torch.cuda.get_device_name(0))'
 PYTHONPATH=. OMP_NUM_THREADS=1 "$PY" -m unittest discover -s tests -p 'test_shim_variants.py' -v
 "$PY" scripts/bench_blind.py s-him --task s_him_go2_b0_reflex_climb --headless --amp \
   --num-envs 64 --steps 32 --iterations 2 --seed 1 --aux-samples 0 --aux-epochs 1 \
-  --snn-fusion both --out runs/go2-smoke
+  --snn-fusion both --snn-defer-sync --snn-cuda-graphs --snn-temporal --out runs/go2-smoke
 ```
 
-先确认 `runs/go2-smoke/validation.json` 的 status 为 passed、每轮覆盖率 100%，并生成 model.pt 和 policy.pt。若融合未通过验收，用 `--snn-fusion off` 复查原版，保留报错。
+先确认 `runs/go2-smoke/validation.json` 的 status 为 passed、每轮覆盖率 100%，并生成 model.pt 和 policy.pt。若遇到错误，先移除三个新开关，保留 `--snn-fusion both`。如仍失败，再用 `--snn-fusion off` 复查原版。详见[第二轮加速验收](cuda-graphs.md)。
 
 ## 正式训练
 
@@ -91,8 +91,8 @@ mkdir -p runs
 set -o pipefail
 "$PY" -u scripts/bench_blind.py s-him --task s_him_go2_b0_reflex_climb --headless --amp \
   --num-envs 4096 --steps 100 --iterations 5000 --seed 1 --aux-samples 0 --aux-epochs 1 \
-  --checkpoint-interval 100 --snn-fusion both --out runs/go2-b0-seed1 \
+  --checkpoint-interval 100 --snn-fusion both --snn-defer-sync --snn-cuda-graphs --snn-temporal --out runs/go2-b0-seed1 \
   2>&1 | tee runs/go2-b0-seed1.log
 ```
 
-在 tmux 中按 Ctrl+B，松开后按 D，训练继续留在服务器上。重新登录同一台机器后用 `tmux attach -t shim` 回到会话。服务器重启或调度器到时会终止任务，恢复训练请指定最新完整的 `model_*.pt`，把 `--iterations` 改成还要追加的轮数，另选输出目录。做正式计时先在独占卡上从同一断点交替跑 off 和 both，分开输出，预热后比较至少 20 轮。
+在 tmux 中按 Ctrl+B，松开后按 D，训练继续留在服务器上。重新登录同一台机器后用 `tmux attach -t shim` 回到会话。服务器重启或调度器到时会终止任务，恢复训练请指定最新完整的 `model_*.pt`，把 `--iterations` 改成还要追加的轮数，另选输出目录。做正式计时先在独占卡上从同一断点交替跑逐点融合基线与三项合开的组合，分开输出，预热后比较至少 20 轮。

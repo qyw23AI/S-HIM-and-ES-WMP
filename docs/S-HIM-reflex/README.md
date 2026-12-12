@@ -2,6 +2,8 @@
 
 2026 年 12 月 12 日 · 开题报告盲走部分 · 单种子仿真诊断与下一轮实验方案
 
+[第二轮训练加速与回退](cuda-graphs.md)　真实训练中网络更新省时 30.7%，整轮省时 4.5%。共享显卡短测。
+
 [蒲公英与服务器训练步骤](remote-training.md)　[GRSN 与 LIF 融合实测](operator-fusion.md)　[Go2 专用训练包](../../artifacts/shim-reflex-1212/go2-training.tar.gz)
 
 [训练开销与显存实测](training-cost.md)　复用轨迹缓存后，单遍 S-HIM 进程最高读数降至 6440 MiB。五轮训练的 232 个断点张量逐项相等。
