@@ -125,6 +125,9 @@ class GRSN(nn.Module):
         voltages = []
         # [教学] 先对整段序列一次性做线性投影 + CaReBN 归一化（矩阵并行极快），再沿时间步循环更新门控状态
         input_current = self.norm(self.projection(sequence), statistics)
+        fused = getattr(self, "_fused_sequence", None)
+        if fused is not None and not record_voltage and statistics in ("fixed", "batch"):
+            return fused(self, input_current), voltages
         for value in input_current.unbind(1):
             pulse, state, voltage = self.transition(value, state)
             rows.append(pulse)

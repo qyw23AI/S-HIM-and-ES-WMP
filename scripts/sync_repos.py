@@ -79,6 +79,7 @@ S_HIM_MAPS: tuple[FileMap, ...] = (
             "methods/__init__.py",
             "methods/s_him/__init__.py",
             "methods/s_him/policy.py",
+            "methods/s_him/fusion.py",
             "methods/s_him/export.py",
             "methods/ppo_mlp/__init__.py",
             "methods/ppo_mlp/policy.py",

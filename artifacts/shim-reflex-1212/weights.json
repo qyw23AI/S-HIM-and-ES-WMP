@@ -1,0 +1,486 @@
+{
+ "B0-ANN": {
+  "path": "runs/s-him-long/b0_round/ANN_B0_go2/model_002000.pt",
+  "sha256": "d2982c588021849fc54b3f3bd6884e831bdbf9db07277a7fc858c63ea52b3417",
+  "optimizer_steps": {
+   "optimizer": [
+    40000
+   ],
+   "estimator_optimizer": [
+    40000
+   ]
+  },
+  "config": null,
+  "mujoco": "3.16.0",
+  "torch": "2.7.0+cu128"
+ },
+ "B0": {
+  "path": "runs/s-him-long/b0_round/SHIM_B0_go2/model_002000.pt",
+  "sha256": "b53a87082da379c3773fb019d0f2b772deeb0202ca3cc22132090ea525fb2034",
+  "optimizer_steps": {
+   "optimizer": [
+    40000
+   ],
+   "aux_optimizer": [
+    8000
+   ]
+  },
+  "config": {
+   "normalization": "care",
+   "history": 6,
+   "estimator_width": 64,
+   "estimator_layers": 2,
+   "actor_widths": [
+    256,
+    128
+   ],
+   "population": 5,
+   "ticks": 8,
+   "en_pop_dim": 10,
+   "estimator": "grsn",
+   "grsn_threshold": 0.7,
+   "grsn_bias": null,
+   "critic_widths": [
+    512,
+    256,
+    128
+   ],
+   "actor_output_norm": false,
+   "actor_type": "lif",
+   "actor_norm": "none",
+   "actor_threshold": 0.5,
+   "actor_output_spike": false,
+   "actor_readout_mode": "nlif",
+   "actor_surrogate": "rect",
+   "en_mean_range": [
+    -5.0,
+    5.0
+   ],
+   "en_std": 0.3872983346,
+   "freeze_encoder": false,
+   "actor_intra_feedback": true,
+   "swap_temperature": 0.1,
+   "swap_reduction": "sum",
+   "target_mode": "himloco",
+   "multiscale_beta": false,
+   "dual_spike_trace_readout": false,
+   "actor_proprio_error": false
+  },
+  "mujoco": "3.16.0",
+  "torch": "2.7.0+cu128"
+ },
+ "R3-ANN": {
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "sha256": "b0fd796b69fc071e8963fbb0130faaf78786d0136124b81cb0d6900b789a06b1",
+  "optimizer_steps": {
+   "optimizer": [
+    40000
+   ],
+   "estimator_optimizer": [
+    40000
+   ]
+  },
+  "config": null,
+  "mujoco": "3.16.0",
+  "torch": "2.7.0+cu128"
+ },
+ "R3": {
+  "path": "runs/s-him-long/b0_round/SHIM_B0_stairs40/model_002000.pt",
+  "sha256": "8708b0f2c0378239a5b125c5d602ef04f84ddb7470bc8ce956037df516d113b8",
+  "optimizer_steps": {
+   "optimizer": [
+    40000
+   ],
+   "aux_optimizer": [
+    8000
+   ]
+  },
+  "config": {
+   "normalization": "care",
+   "history": 6,
+   "estimator_width": 64,
+   "estimator_layers": 2,
+   "actor_widths": [
+    256,
+    128
+   ],
+   "population": 5,
+   "ticks": 8,
+   "en_pop_dim": 10,
+   "estimator": "grsn",
+   "grsn_threshold": 0.7,
+   "grsn_bias": null,
+   "critic_widths": [
+    512,
+    256,
+    128
+   ],
+   "actor_output_norm": false,
+   "actor_type": "lif",
+   "actor_norm": "none",
+   "actor_threshold": 0.5,
+   "actor_output_spike": false,
+   "actor_readout_mode": "nlif",
+   "actor_surrogate": "rect",
+   "en_mean_range": [
+    -5.0,
+    5.0
+   ],
+   "en_std": 0.3872983346,
+   "freeze_encoder": false,
+   "actor_intra_feedback": false,
+   "swap_temperature": 0.1,
+   "swap_reduction": "sum",
+   "target_mode": "himloco",
+   "multiscale_beta": false,
+   "dual_spike_trace_readout": false,
+   "actor_proprio_error": false
+  },
+  "mujoco": "3.16.0",
+  "torch": "2.7.0+cu128"
+ },
+ "R8": {
+  "path": "runs/s-him-long/b0_round/SHIM_B0_qerr_retry1/model_002000.pt",
+  "sha256": "631ab86dd3cd361669278ce2bea50385d59fce703eba607023334598a595c723",
+  "optimizer_steps": {
+   "optimizer": [
+    40000
+   ],
+   "aux_optimizer": [
+    8000
+   ]
+  },
+  "config": {
+   "normalization": "care",
+   "history": 6,
+   "estimator_width": 64,
+   "estimator_layers": 2,
+   "actor_widths": [
+    256,
+    128
+   ],
+   "population": 5,
+   "ticks": 8,
+   "en_pop_dim": 10,
+   "estimator": "grsn",
+   "grsn_threshold": 0.7,
+   "grsn_bias": null,
+   "critic_widths": [
+    512,
+    256,
+    128
+   ],
+   "actor_output_norm": false,
+   "actor_type": "lif",
+   "actor_norm": "none",
+   "actor_threshold": 0.5,
+   "actor_output_spike": false,
+   "actor_readout_mode": "nlif",
+   "actor_surrogate": "rect",
+   "en_mean_range": [
+    -5.0,
+    5.0
+   ],
+   "en_std": 0.3872983346,
+   "freeze_encoder": false,
+   "actor_intra_feedback": false,
+   "swap_temperature": 0.1,
+   "swap_reduction": "sum",
+   "target_mode": "himloco",
+   "multiscale_beta": false,
+   "dual_spike_trace_readout": false,
+   "actor_proprio_error": true
+  },
+  "mujoco": "3.16.0",
+  "torch": "2.7.0+cu128"
+ },
+ "R4": {
+  "path": "runs/s-him-long/b0_round/SHIM_B0_no_intra_resume1750/model_002000.pt",
+  "sha256": "21157b03a487f4e221846c417b9c1143c5b9c4e2165e497b4055e2e2471df85f",
+  "optimizer_steps": {
+   "optimizer": [
+    40000
+   ],
+   "aux_optimizer": [
+    8000
+   ]
+  },
+  "config": {
+   "normalization": "care",
+   "history": 6,
+   "estimator_width": 64,
+   "estimator_layers": 2,
+   "actor_widths": [
+    256,
+    128
+   ],
+   "population": 5,
+   "ticks": 8,
+   "en_pop_dim": 10,
+   "estimator": "grsn",
+   "grsn_threshold": 0.7,
+   "grsn_bias": null,
+   "critic_widths": [
+    512,
+    256,
+    128
+   ],
+   "actor_output_norm": false,
+   "actor_type": "lif",
+   "actor_norm": "none",
+   "actor_threshold": 0.5,
+   "actor_output_spike": false,
+   "actor_readout_mode": "nlif",
+   "actor_surrogate": "rect",
+   "en_mean_range": [
+    -5.0,
+    5.0
+   ],
+   "en_std": 0.3872983346,
+   "freeze_encoder": false,
+   "actor_intra_feedback": false,
+   "swap_temperature": 0.1,
+   "swap_reduction": "sum",
+   "target_mode": "himloco",
+   "multiscale_beta": false,
+   "dual_spike_trace_readout": false,
+   "actor_proprio_error": false
+  },
+  "mujoco": "3.16.0",
+  "torch": "2.7.0+cu128"
+ },
+ "A1-ANN": {
+  "path": "/home/qyw/MyHIMLoco/isaaclab_migration/logs/a1/upstream_paper_4096x100_5000_20261023/model_2000.pt",
+  "sha256": "d9487f637a1b9d1dc9d92b0ea763f52335029adf95ec472ea280300cdf537657",
+  "optimizer_steps": {
+   "optimizer_state_dict": [
+    40020
+   ],
+   "estimator_optimizer_state_dict": [
+    40020
+   ]
+  },
+  "config": null,
+  "mujoco": "3.16.0",
+  "torch": "2.7.0+cu128"
+ },
+ "A1-D6": {
+  "path": "runs/s-him-long/six-directions-local/D6_reflex_synergy_allstar/model_002000.pt",
+  "sha256": "b03a3f48173123ef57ba3a8bd15a823b3a1e12364664685c817ecf54f560c97f",
+  "optimizer_steps": {
+   "optimizer": [
+    40000
+   ],
+   "aux_optimizer": [
+    8000
+   ]
+  },
+  "config": {
+   "normalization": "care",
+   "history": 6,
+   "estimator_width": 64,
+   "estimator_layers": 2,
+   "actor_widths": [
+    256,
+    128
+   ],
+   "population": 5,
+   "ticks": 8,
+   "en_pop_dim": 10,
+   "estimator": "grsn",
+   "grsn_threshold": 0.7,
+   "grsn_bias": null,
+   "critic_widths": [
+    512,
+    256,
+    128
+   ],
+   "actor_output_norm": false,
+   "actor_type": "lif",
+   "actor_norm": "none",
+   "actor_threshold": 0.5,
+   "actor_output_spike": false,
+   "actor_readout_mode": "nlif",
+   "actor_surrogate": "rect",
+   "en_mean_range": [
+    -5.0,
+    5.0
+   ],
+   "en_std": 0.3872983346,
+   "freeze_encoder": false,
+   "actor_intra_feedback": true,
+   "swap_temperature": 0.1,
+   "swap_reduction": "sum",
+   "target_mode": "himloco",
+   "multiscale_beta": false,
+   "dual_spike_trace_readout": false,
+   "actor_proprio_error": true
+  },
+  "mujoco": "3.16.0",
+  "torch": "2.7.0+cu128"
+ },
+ "A1-1000-ANN": {
+  "path": "/home/qyw/MyHIMLoco/isaaclab_migration/logs/a1/upstream_paper_4096x100_5000_20261023/model_1000.pt",
+  "sha256": "beed427000cd480e022585622e0380ac1cccbb1b2e3b80af8251977b94a75629",
+  "optimizer_steps": {
+   "optimizer_state_dict": [
+    20020
+   ],
+   "estimator_optimizer_state_dict": [
+    20020
+   ]
+  },
+  "config": null,
+  "mujoco": "3.16.0",
+  "torch": "2.7.0+cu128"
+ },
+ "A1-3000-ANN": {
+  "path": "/home/qyw/MyHIMLoco/isaaclab_migration/logs/a1/upstream_paper_4096x100_5000_20261023/model_3000.pt",
+  "sha256": "c61eaacfde3e2aaedbce310b64e0d137378d0684444e147b5d30493377c1da0c",
+  "optimizer_steps": {
+   "optimizer_state_dict": [
+    60020
+   ],
+   "estimator_optimizer_state_dict": [
+    60020
+   ]
+  },
+  "config": null,
+  "mujoco": "3.16.0",
+  "torch": "2.7.0+cu128"
+ },
+ "A1-4000-ANN": {
+  "path": "/home/qyw/MyHIMLoco/isaaclab_migration/logs/a1/upstream_paper_4096x100_5000_20261023/model_4000.pt",
+  "sha256": "cf2fbe7c1738f913d113814c2482beab335c4fbaaefc45a6cb1e9cf5bac614b5",
+  "optimizer_steps": {
+   "optimizer_state_dict": [
+    80020
+   ],
+   "estimator_optimizer_state_dict": [
+    80020
+   ]
+  },
+  "config": null,
+  "mujoco": "3.16.0",
+  "torch": "2.7.0+cu128"
+ },
+ "A1-5000-ANN": {
+  "path": "/home/qyw/MyHIMLoco/isaaclab_migration/logs/a1/upstream_paper_4096x100_5000_20261023/model_5000.pt",
+  "sha256": "d0413b805d6ab731714cc3f8e39cb9e20b3b325ac24a0a3e8b4fb6cfe7fe225f",
+  "optimizer_steps": {
+   "optimizer_state_dict": [
+    100000
+   ],
+   "estimator_optimizer_state_dict": [
+    100000
+   ]
+  },
+  "config": null,
+  "mujoco": "3.16.0",
+  "torch": "2.7.0+cu128"
+ },
+ "A1-L4": {
+  "path": "runs/s-him-long/L4_v2_shim_nlif_rough_joint24_4096/model_002000.pt",
+  "sha256": "9ba5b273d61889a2d5ac9a3cc33da8dded8ffa443a44fd995f3456360f764e72",
+  "optimizer_steps": {
+   "optimizer": [
+    40000
+   ],
+   "aux_optimizer": [
+    8000
+   ]
+  },
+  "config": {
+   "normalization": "care",
+   "history": 5,
+   "estimator_width": 64,
+   "estimator_layers": 2,
+   "actor_widths": [
+    256,
+    128
+   ],
+   "population": 5,
+   "ticks": 8,
+   "en_pop_dim": 10,
+   "estimator": "grsn",
+   "grsn_threshold": 1.0,
+   "grsn_bias": null,
+   "critic_widths": [
+    512,
+    256,
+    128
+   ],
+   "actor_output_norm": false,
+   "actor_type": "lif",
+   "actor_norm": "none",
+   "actor_threshold": 0.5,
+   "actor_output_spike": false,
+   "actor_readout_mode": "nlif",
+   "actor_surrogate": "rect",
+   "en_mean_range": [
+    -5.0,
+    5.0
+   ],
+   "en_std": 0.3872983346,
+   "freeze_encoder": false,
+   "actor_intra_feedback": false,
+   "swap_temperature": 0.1,
+   "swap_reduction": "sum",
+   "target_mode": "obs"
+  },
+  "mujoco": "3.16.0",
+  "torch": "2.7.0+cu128"
+ },
+ "A1-L4-5000": {
+  "path": "runs/s-him-long/L4_v2_shim_nlif_rough_joint24_4096/model_005000.pt",
+  "sha256": "3131d2b0a18dafb13c4b2bd258e565d23d1d22f22d288e5475dec80f5b1bcc71",
+  "optimizer_steps": {
+   "optimizer": [
+    100000
+   ],
+   "aux_optimizer": [
+    20000
+   ]
+  },
+  "config": {
+   "normalization": "care",
+   "history": 5,
+   "estimator_width": 64,
+   "estimator_layers": 2,
+   "actor_widths": [
+    256,
+    128
+   ],
+   "population": 5,
+   "ticks": 8,
+   "en_pop_dim": 10,
+   "estimator": "grsn",
+   "grsn_threshold": 1.0,
+   "grsn_bias": null,
+   "critic_widths": [
+    512,
+    256,
+    128
+   ],
+   "actor_output_norm": false,
+   "actor_type": "lif",
+   "actor_norm": "none",
+   "actor_threshold": 0.5,
+   "actor_output_spike": false,
+   "actor_readout_mode": "nlif",
+   "actor_surrogate": "rect",
+   "en_mean_range": [
+    -5.0,
+    5.0
+   ],
+   "en_std": 0.3872983346,
+   "freeze_encoder": false,
+   "actor_intra_feedback": false,
+   "swap_temperature": 0.1,
+   "swap_reduction": "sum",
+   "target_mode": "obs"
+  },
+  "mujoco": "3.16.0",
+  "torch": "2.7.0+cu128"
+ }
+}

@@ -127,9 +127,13 @@ class LIFActor(nn.Module):
                     membranes.append(voltage)
                 membrane_mean = torch.stack(membranes, dim=1).mean(dim=1)
                 return self.readout(membrane_mean.reshape(obs.shape[0], self.actions, -1)).squeeze(-1), rates, silent
+            recurrent = self.recurrent[index] if self.recurrent is not None and index < last else None
+            fused = getattr(self, "_fused_sequence", None)
+            if fused is not None and not record_stats and statistics == "fixed":
+                value = fused(current, recurrent, self.threshold)
+                continue
             voltage = torch.zeros_like(current[:, 0])
             pulses = []
-            recurrent = self.recurrent[index] if self.recurrent is not None and index < last else None
             prev_fired = None
             for tick in current.unbind(1):
                 if recurrent is not None and prev_fired is not None:

@@ -31,12 +31,23 @@ def wilson_ci(successes, total, z=1.96):
     return [max(0.0, center - half), min(1.0, center + half)]
 
 
-def load_policy(args, obs, critic, width, actions, device):
+def load_policy(args, obs, critic, width, actions, device, joint_names=None):
+    """Validate the robot and restore the policy used at deployment.
+
+    --- [教学导读] ---
+    即使动作都是十二维，关节顺序错位也会让脚端目标完全不同。面板从仿真环境取得真实顺序。
+    """
     import torch
 
     cfg = torch.load(args.checkpoint, map_location=device, weights_only=True)
     if cfg.get("robot", getattr(args, "robot", "a1")) != getattr(args, "robot", "a1"):
         raise ValueError("Checkpoint robot differs from --robot")
+    if args.method == "fully-snn":
+        from graduation.methods.fully_snn.rma import load_rma_policy
+
+        if joint_names is not None and cfg.get("joint_names", list(joint_names)) != list(joint_names):
+            raise ValueError("RMA checkpoint joint order mismatch")
+        return load_rma_policy(cfg, width, critic.shape[1], obs.shape[1], actions, device)
     if args.method == "himloco":
         from graduation.legacy import class_to_dict
         from graduation.legacy.base.s_him_base_config import SHIMBaseCfgPPO
@@ -91,7 +102,7 @@ def run_flat_panel(args):
     try:
         obs, critic = adapter.reset()
         width = adapter.num_one_step_obs
-        policy, iteration = load_policy(args, obs, critic, width, adapter.num_actions, env.device)
+        policy, iteration = load_policy(args, obs, critic, width, adapter.num_actions, env.device, env.core.dof_names)
         commands = [float(x) for x in args.flat_commands]
         panel_report = {"method": args.method, "checkpoint": str(args.checkpoint), "iteration": iteration,
                         "seed": args.seed, "trials": args.num_envs, "steps": args.flat_steps, "commands": {}}
@@ -187,7 +198,7 @@ def run_stairs_panel(args, step_height):
     try:
         obs, critic = adapter.reset()
         width = adapter.num_one_step_obs
-        policy, iteration = load_policy(args, obs, critic, width, adapter.num_actions, env.device)
+        policy, iteration = load_policy(args, obs, critic, width, adapter.num_actions, env.device, env.core.dof_names)
         terrain_origin = env.core.env_origins.clone()
         spawn_world = env.core.root_states[:, :2].clone()
         progress = torch.zeros(args.num_envs, device=env.device)
@@ -347,7 +358,7 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--robot", choices=("a1", "go2"), default="a1")
-    parser.add_argument("--method", choices=("s-him", "himloco"), default="s-him")
+    parser.add_argument("--method", choices=("s-him", "himloco", "fully-snn"), default="s-him")
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--panel", choices=("flat", "stairs", "all"), default="flat")

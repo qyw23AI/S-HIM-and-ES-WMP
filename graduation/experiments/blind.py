@@ -12,16 +12,108 @@ microbatched PPO updates, and verified TorchScript policy export.
 2. **GAE 优势估计**：调用 `returns()` 计算 100 步折扣回报 `target` 与标准化优势 `advantage`；
 3. **S-HIM 自监督状态估计器更新（Auxiliary Update）**：
    - 使用独立优化器 `aux_optimizer`（`aux_learning_rate=3e-4`）优化 `velocity_loss + swap_weight * swap_loss`；
+   - 正式训练默认覆盖整轮数据，每遍均分为至多四组。每组内按最多 2048 条微批累积梯度，统一裁剪并更新一次。409600 条时每组 102400 条，每遍仍只更新四次。指定 `--aux-epochs 5` 即可对齐 ANN 的遍数与更新次数。
 4. **CaRe-BN 地形均衡总体校准（Balanced Calibration）**：
    - 每隔 `calibration_interval=5` 轮，从不同地形难度与速度区间均衡抽取样本执行 `model.calibrate()`，消除课程推进带来的脉冲分布漂移；
 5. **AMP 判别器更新**：从策略回放池 `AmpReplayBuffer` 与动捕专家库 `AmpMotionDataset` 各采小批次更新 LSGAN + GP；
-6. **PPO 策略与价值更新**：若 `ppo_rollout_features=True`，先固定最新估计器重算一遍 64D Actor 输入，再执行微批次 `ppo_update`（含自适应 KL 调学习率与独立梯度裁剪），定期保存检查点并在末轮调用 `check_and_export` 校验折叠误差！
+6. **PPO 策略与价值更新**：若 `ppo_rollout_features=True`，PPO 复用采样时的演员输入。关闭后才会用更新后的估计器重算输入。估计器独立更新造成的动作漂移需要单独监测。
 """
 
 import json
 import math
 from contextlib import nullcontext
 from pathlib import Path
+
+
+def resolve_shim_budget(args, checkpoint):
+    """Restore explicit sampling choices while scaling automatic grouping with the rollout.
+
+    --- [教学导读] ---
+    无预算记录的历史权重采用新的全量默认值。新权重中保留自动分组标记，
+    续训改并行环境数时重新计算分组。显式切换抽样量后恢复自动分组，
+    避免把旧对照的逐微批更新带入全量训练，造成每轮更新次数突增。
+    """
+    saved = (checkpoint or {}).get("aux_budget", {}) if not args.eval else {}
+    samples = getattr(args, "aux_samples", None)
+    epochs = getattr(args, "aux_epochs", None)
+    accumulation = getattr(args, "aux_accumulation", None)
+    if accumulation is None and samples is None:
+        accumulation = saved.get("aux_accumulation")
+    args.aux_samples = saved.get("aux_samples", 0) if samples is None else samples
+    args.aux_epochs = saved.get("aux_epochs", 1) if epochs is None else epochs
+    args.aux_accumulation = 1 if accumulation is None and not args.paper_training else accumulation
+
+
+def update_shim_estimator(model, optimizer, parameters, histories, successors, *, samples,
+                          epochs, accumulation, microbatch, swap_weight, estimator_stats, diagnostics):
+    """Cover the rollout in up to four balanced updates per pass unless explicitly overridden.
+
+    --- [教学导读] ---
+    samples 为零时取全量。每轮只打乱一次，让各遍学习相同的转移。先累加梯度，
+    每组最后统一裁剪和更新。末组可能不足整批，按真实样本数加权。归一化和
+    Sinkhorn 分配仍在微批内计算，因此不能把累积梯度当作整批统计完全等价。
+    """
+    import torch
+
+    total = len(histories)
+    count = min(samples or total, total)
+    order = torch.randperm(total, device=histories.device)[:count]
+    if accumulation is None:
+        # [教学] 平分后再拆微批，避免尾部只剩一条样本却独占一次 Adam 更新。
+        groups = order.tensor_split(min(4, math.ceil(count / microbatch)))
+        batches = [g.tensor_split(math.ceil(len(g) / microbatch)) for g in groups]
+    else:
+        groups = order.split(microbatch * accumulation)
+        batches = [g.split(microbatch) for g in groups]
+    steps = 0
+    visits = 0
+    sums = histories.new_zeros(3, dtype=torch.float32)
+    metrics = {}
+    for epoch in range(epochs):
+        for group, chunks in zip(groups, batches):
+            optimizer.zero_grad(set_to_none=True)
+            for batch in chunks:
+                visits += len(batch)
+                last = visits == count * epochs
+                result = model.auxiliary_loss(
+                    histories[batch], successors[batch], swap_weight, estimator_stats=estimator_stats,
+                    return_metrics=diagnostics and last,
+                )
+                loss, regression, swap = result[:3]
+                if len(result) == 4:
+                    metrics.update(result[3])
+                sums += torch.stack((loss.detach(), regression.detach(), swap.detach())) * len(batch)
+                (loss * (len(batch) / len(group))).backward()
+            torch.nn.utils.clip_grad_norm_(parameters, 1.0, error_if_nonfinite=True)
+            optimizer.step()
+            steps += 1
+    # [教学] 保留旧日志最后一批的读数，跨不同数据量比较时另看按样本加权均值。
+    avg = (sums / (count * epochs)).tolist()
+    if visits != count * epochs:
+        raise RuntimeError("Incomplete estimator pass over the requested transitions")
+    metrics.update(aux_unique_samples=count, aux_sample_fraction=count / total,
+                   aux_sample_visits=visits, aux_optimizer_steps=steps,
+                   aux_microbatches=sum(map(len, batches)) * epochs,
+                   aux_step_samples_min=min(map(len, groups)), aux_step_samples_max=max(map(len, groups)),
+                   auxiliary_loss=float(loss.detach()), velocity_loss=float(regression.detach()),
+                   swap_loss=float(swap.detach()), auxiliary_loss_mean=avg[0],
+                   velocity_loss_mean=avg[1], swap_loss_mean=avg[2])
+    return metrics
+
+
+def store_rollout_step(storage, fields, tick, steps):
+    """Snapshot one transition into reusable, time-major tensors during no-grad sampling.
+
+    --- [教学导读] ---
+    各字段按实际形状和数据类型只分配一次，逐帧拷贝到对应时间槽，保留完整特权观测。
+    这样即使仿真器在下一步复用或改写张量，旧帧也不会跟着变化。整轮优化结束后
+    才能覆盖下一轮的数据，无需同时保存逐步列表、拼接结果和上一轮的整块张量。
+    """
+    if storage is None:
+        storage = tuple(value.new_empty((steps, *value.shape)) for value in fields)
+    for dst, value in zip(storage, fields, strict=True):
+        dst[tick].copy_(value)
+    return storage
 
 
 def run(args):
@@ -36,7 +128,7 @@ def run(args):
 
     from graduation.evaluation.energy import SynapticMeter
     from graduation.legacy.base.s_him_base_config import BlindBenchCfgPPO
-    from graduation.methods.fully_snn.rma import build_rma
+    from graduation.methods.fully_snn.rma import build_rma, load_rma_policy
     from graduation.methods.ppo_mlp.policy import build_mlp
     from graduation.methods.s_him.policy import SHIM, shim_spike_inputs
     from graduation.rl.amp import (
@@ -129,12 +221,26 @@ def run(args):
                 with torch.no_grad():
                     model.actor.layers[-1].bias.add_(args.actor_output_bias_offset)
         elif args.method == "fully-snn":
-            model = build_rma(width, critic_obs.shape[1], obs.shape[1], actions, args.device)
+            dimensions = (width, critic_obs.shape[1], obs.shape[1], actions, args.device)
+            if args.eval:
+                model, _ = load_rma_policy(checkpoint, *dimensions)
+            else:
+                model = build_rma(*dimensions)
         else:
             model = build_mlp(obs.shape[1], critic_obs.shape[1], actions, args.device)
         shim = args.method == "s-him"
         rma = args.method == "fully-snn"
         if shim:
+            if getattr(args, "snn_fusion", "off") != "off":
+                from graduation.methods.s_him.fusion import configure_fusion
+
+                configure_fusion(model, args.snn_fusion)
+            resolve_shim_budget(args, checkpoint)
+            if not args.eval:
+                total = args.num_envs * args.steps
+                n = min(args.aux_samples or total, total)
+                print(f"[Estimator] {n}/{total} windows ({n/total:.2%}), {args.aux_epochs} pass(es), "
+                      f"accumulation={args.aux_accumulation or 'auto (up to 4 steps per pass)'}", flush=True)
             aux_params = [*model.estimator.parameters(), *model.estimate.parameters(),
                           *model.target.parameters(), model.prototypes]
             if model.estimate_trace is not None:
@@ -209,7 +315,7 @@ def run(args):
                 model.load_state_dict(checkpoint["model_state_dict"])
             elif checkpoint["method"] != args.method:
                 raise ValueError("Checkpoint method does not match requested method")
-            else:
+            elif not (rma and args.eval):
                 model.load_state_dict(checkpoint["model"])
             if not args.eval:
                 if alg is not None:
@@ -222,6 +328,10 @@ def run(args):
                     optimizer.load_state_dict(checkpoint["optimizer"])
                 if aux_optimizer:
                     aux_optimizer.load_state_dict(checkpoint["aux_optimizer"])
+                    if getattr(args, "override_aux_lr", False):
+                        for group in aux_optimizer.param_groups:
+                            group["lr"] = args.aux_learning_rate
+                    args.aux_learning_rate = aux_optimizer.param_groups[0]["lr"]
                 if amp_enabled and checkpoint.get("amp") is not None:
                     amp_state = checkpoint["amp"]
                     amp_disc.load_state_dict(amp_state["discriminator"])
@@ -322,6 +432,10 @@ def run(args):
                             "iteration": iteration,
                             "model_config": {key: getattr(args, key) for key in model_config_keys} if shim else {}}
             state["robot"] = env.core.cfg.asset.name
+            if rma:
+                state["rma_phase"] = args.rma_phase
+            if shim:
+                state["aux_budget"] = {k: getattr(args, k) for k in ("aux_samples", "aux_epochs", "aux_accumulation")}
             state["joint_names"] = list(env.core.dof_names)
             if amp_enabled:
                 state["amp"] = {
@@ -383,18 +497,17 @@ def run(args):
         episode_start_x = env.core.root_states[:, 0].clone()
         amp_obs = extract_him_amp_observations(env.core, obs_mode=obs_mode) if amp_enabled else None
         him_training = alg is not None
-        log_training_details = args.paper_training or him_training
+        log_training_details = args.paper_training or him_training or rma
         log_aligned_speeds = args.ppo_rollout_features or him_training
+        buffer = feature_buffer = None
         for iteration in range(1 if args.eval else args.iterations):
             started = monotonic()
             lengths = []
             rollouts = env.episode_length_buf
-            rows = []
             him_rewards, him_dones = [], []
             warm = completed + iteration < args.warmstart_iterations
             due = iteration == 0 or (completed + iteration + 1) % args.diagnostics_interval == 0
             teacher_actions = []
-            behavior_features = []
             aligned_speeds = []
             tracking_errors = []
             forward_offsets = []
@@ -429,7 +542,7 @@ def run(args):
                         with meter if meter else nullcontext():
                             if args.ppo_rollout_features and not warm:
                                 features = model.actor_input(obs)
-                                behavior_features.append(features)
+                                feature_buffer = store_rollout_step(feature_buffer, (features,), tick, args.steps)
                                 action_mean = model.actor(features)
                             else:
                                 action_mean = mean(obs, None if perturbation_enabled else critic_obs)
@@ -483,10 +596,10 @@ def run(args):
                         if timeout.any():
                             next_value[ids[timeout]] = value(terminal[timeout, :width] if rma else nxt[ids[timeout]],
                                                             terminal[timeout]).reshape(-1)
-                        rows.append(tuple(t.clone() for t in (
+                        buffer = store_rollout_step(buffer, (
                             obs, critic_obs, action, distribution.log_prob(action).sum(-1), current_value,
                             reward, next_value, done, terminal_batch, action_mean, action_sigma
-                        )))
+                        ), tick, args.steps)
                     if args.success_distance_m is not None:
                         progress = env.core.root_states[:, 0] - episode_start_x
                         goal = (progress >= args.success_distance_m) & ~done
@@ -506,7 +619,6 @@ def run(args):
             if him_training:
                 reward, done = torch.stack(him_rewards), torch.stack(him_dones)
             else:
-                buffer = [torch.stack(items) for items in zip(*rows)]
                 histories, privileged, sampled, old_logp, old_value, reward, next_value, done, successor, old_mu, old_sigma = buffer
             flatten = lambda data: data.flatten(0, 1)
             statistics = {"iteration": completed + iteration + 1, "mean_reward": float(reward.mean()),
@@ -537,6 +649,13 @@ def run(args):
                 with torch.no_grad():
                     alg.compute_returns(critic_obs)
                 value_loss, surrogate_loss, estimation_loss, swap_loss = alg.update()
+                # [教学] 上游整除分批，舍去不足一组的尾部。与辅助优化器的真实步数交叉核对。
+                total = alg.storage.num_envs * alg.storage.num_transitions_per_env
+                unique = total // alg.num_mini_batches * alg.num_mini_batches
+                statistics.update(aux_unique_samples=unique, aux_sample_fraction=unique / total,
+                                  aux_sample_visits=unique * alg.num_learning_epochs,
+                                  aux_optimizer_steps=alg.num_mini_batches * alg.num_learning_epochs,
+                                  aux_learning_rate=model.estimator.optimizer.param_groups[0]["lr"])
                 max_lr = args.max_lr
                 if alg.learning_rate > max_lr:
                     alg.learning_rate = max_lr
@@ -563,27 +682,23 @@ def run(args):
                     with torch.no_grad():
                         probe_before = model(probe_obs)
                 if aux_optimizer and args.rma_phase != "policy":
-                    batch_indices = torch.randperm(histories.shape[0] * histories.shape[1], device=args.device)
-                    if args.paper_training:
-                        batch_indices = batch_indices[:8192]
-                    est_stats = "batch" if args.freeze_aux_estimator_stats else "adapt"
-                    batches = list(batch_indices.split(2048 if args.paper_training else 512))
-                    for bi, batch in enumerate(batches):
-                        h, p, s = (flatten(data)[batch] for data in (histories, privileged, successor))
-                        if shim:
-                            res = model.auxiliary_loss(h, s, args.swap_weight, estimator_stats=est_stats,
-                                                       return_metrics=(bi == len(batches) - 1 and due))
-                            auxiliary, regression, swap = res[:3]
-                            statistics.update(velocity_loss=float(regression), swap_loss=float(swap))
-                            if len(res) == 4:
-                                statistics.update(res[3])
-                        else:
-                            auxiliary = model.adaptation_loss(h, p)
-                        aux_optimizer.zero_grad(set_to_none=True)
-                        auxiliary.backward()
-                        nn.utils.clip_grad_norm_(aux_params, 1.0, error_if_nonfinite=True)
-                        aux_optimizer.step()
-                    statistics["auxiliary_loss"] = float(auxiliary.detach())
+                    if shim:
+                        statistics["aux_learning_rate"] = aux_optimizer.param_groups[0]["lr"]
+                        statistics.update(update_shim_estimator(
+                            model, aux_optimizer, aux_params, flatten(histories), flatten(successor),
+                            samples=args.aux_samples, epochs=args.aux_epochs, accumulation=args.aux_accumulation,
+                            microbatch=2048 if args.paper_training else 512, swap_weight=args.swap_weight,
+                            estimator_stats="batch" if args.freeze_aux_estimator_stats else "adapt", diagnostics=due,
+                        ))
+                    else:
+                        indices = torch.randperm(histories.shape[0] * histories.shape[1], device=args.device)
+                        for batch in indices.split(512):
+                            auxiliary = model.adaptation_loss(flatten(histories)[batch], flatten(privileged)[batch])
+                            aux_optimizer.zero_grad(set_to_none=True)
+                            auxiliary.backward()
+                            nn.utils.clip_grad_norm_(aux_params, 1.0, error_if_nonfinite=True)
+                            aux_optimizer.step()
+                        statistics["auxiliary_loss"] = float(auxiliary.detach())
                     if probe_obs is not None:
                         with torch.no_grad():
                             aux_kl_m, aux_kl_p95 = action_kl_stats(model(probe_obs), probe_before)
@@ -629,7 +744,7 @@ def run(args):
                     if args.paper_training:
                         with torch.no_grad():
                             if args.ppo_rollout_features:
-                                original = torch.cat(behavior_features)
+                                original = flatten(feature_buffer[0])
                                 if due:
                                     stride = max(1, len(original) // 2048)
                                     behavior = model.actor(original[::stride])
@@ -644,7 +759,7 @@ def run(args):
                         policy_mean, value, model.log_std, optimizer,
                         (policy_obs, *map(flatten, (privileged, sampled, old_logp, old_value, target, advantage))),
                         epochs=epochs, minibatches=ppo_cfg["num_mini_batches"],
-                        microbatch=4096 if args.paper_training else None,
+                        microbatch=4096 if args.paper_training or rma else None,
                         clip_param=ppo_cfg["clip_param"], value_loss_coef=ppo_cfg["value_loss_coef"],
                         use_clipped_value_loss=ppo_cfg["use_clipped_value_loss"],
                         old_mu=flatten(old_mu), old_sigma=flatten(old_sigma),
@@ -654,7 +769,7 @@ def run(args):
                         max_grad_norm=args.max_grad_norm,
                         separate_grad_clip=args.separate_grad_clip,
                         actor_params=list(model.actor.parameters()) if shim else None,
-                        critic_params=list(model.critic.parameters()),
+                        critic_params=list((model.upstream.critic if rma else model.critic).parameters()),
                         std_params=[model.log_std] if shim else None,
                         return_metrics=True,
                         entropy_coef=args.entropy_coef,
@@ -714,6 +829,8 @@ def run(args):
             if shim:
                 from graduation.methods.s_him.export import check_and_export
 
+                if getattr(args, "snn_fusion", "off") != "off":
+                    configure_fusion(model, "off")
                 statistics.update(check_and_export(model, obs, None if args.eval else args.out / "policy.pt"))
             final_action = mean(obs)
             if not torch.isfinite(final_action).all():

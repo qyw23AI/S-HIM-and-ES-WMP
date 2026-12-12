@@ -107,6 +107,49 @@ class HIMLocoAMPTrainingTest(unittest.TestCase):
         self.assertEqual((args.method, args.amp, args.lr_schedule), ("himloco", True, "adaptive"))
         self.assertEqual((args.desired_kl, args.max_lr), (0.01, 1e-3))
 
+    def test_rma_phases_and_deployment(self):
+        """Exercise PPO, frozen-policy adaptation, and history-only evaluation."""
+        def make_env(args):
+            env = FakeHIMEnv(args.num_envs)
+            _, defaults = load_config(args.task, args.num_envs)
+            defaults["algorithm"].update(num_learning_epochs=1, num_mini_batches=1)
+            return env, env, defaults
+
+        with tempfile.TemporaryDirectory() as tmp, patch(
+            "graduation.sim.himloco.make_blind_env", side_effect=make_env
+        ):
+            root = Path(tmp)
+            base = ("--task", "himloco_a1_b0_reflex_climb", "fully-snn", "--no-amp",
+                    "--lr-schedule", "fixed", "--iterations", "1")
+            stage1 = root / "policy" / "model.pt"
+            stage2 = root / "adaptation" / "model.pt"
+            run(self.parse(stage1.parent, (*base, "--rma-phase", "policy")))
+            first = torch.load(stage1, weights_only=True)
+            self.assertEqual(first["rma_phase"], "policy")
+            self.assertTrue(first["optimizer"]["state"])
+            self.assertFalse(first["aux_optimizer"]["state"])
+            obs, critic = FakeHIMEnv().reset()
+            deploy = SimpleNamespace(method="fully-snn", checkpoint=stage1)
+            with self.assertRaisesRegex(ValueError, "adaptation"):
+                load_policy(deploy, obs, critic, 45, 12, "cpu")
+            run(self.parse(stage2.parent, (*base, "--rma-phase", "adaptation", "--checkpoint", str(stage1))))
+            second = torch.load(stage2, weights_only=True)
+            self.assertEqual((second["rma_phase"], second["iteration"]), ("adaptation", 2))
+            changed = [k for k, v in first["model"].items() if not torch.equal(v, second["model"][k])]
+            self.assertTrue(changed)
+            self.assertTrue(all(k.startswith("upstream.adaptation_module.") for k in changed))
+            deploy.checkpoint = stage2
+            with self.assertRaisesRegex(ValueError, "joint order"):
+                load_policy(deploy, obs, critic, 45, 12, "cpu", joint_names=["bad"])
+            policy, iteration = load_policy(deploy, obs, critic, 45, 12, "cpu")
+            self.assertEqual((iteration, policy.history), (2, 5))
+            with patch.object(policy.upstream.env_factor_encoder, "forward", side_effect=AssertionError):
+                self.assertEqual(policy(obs).shape, (2, 12))
+            run(self.parse(root / "eval", (*base, "--eval", "--energy", "--checkpoint", str(stage2))))
+            layers = json.loads((root / "eval" / "validation.json").read_text())["energy"]["layers"]
+            self.assertTrue(any("adaptation_module" in name for name in layers))
+            self.assertFalse(any("env_factor_encoder" in name or "critic" in name for name in layers))
+
     def test_checkpoint_terrain_curriculum(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(
             sys, "path", [str(HIM / "isaaclab_migration"), str(HIM / "rsl_rl"), *sys.path]
@@ -201,6 +244,8 @@ class HIMLocoAMPTrainingTest(unittest.TestCase):
             self.assertEqual([row["iteration"] for row in results], [1, 2])
             for row in results:
                 self.assertEqual(row["samples_per_iteration"], 6)
+                self.assertEqual((row["aux_unique_samples"], row["aux_sample_visits"]), (6, 6))
+                self.assertEqual(row["aux_optimizer_steps"], 1)
                 self.assertEqual(row["terrain_level"], 1.0)
                 self.assertGreater(row["resets"], 0)
                 self.assertAlmostEqual(row["reward_per_second"]["tracking"], 5.0, places=5)

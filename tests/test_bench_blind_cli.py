@@ -18,6 +18,46 @@ class BenchBlindCLITest(unittest.TestCase):
     def parse_max_lr(self, value, *extra_args):
         return self.parse("s-him", "--max-lr", value, *extra_args)
 
+    def test_opt_in_fusion_is_training_only(self):
+        task = ("--task", "s_him_go2_b0_reflex_climb")
+        self.assertEqual(self.parse(*task).snn_fusion, "off")
+        for mode in ("lif", "grsn", "both"):
+            args = self.parse(*task, "--snn-fusion", mode)
+            self.assertEqual(args.snn_fusion, mode)
+            self.assertIsNone(args.aux_samples)
+        for command in (("fully-snn",), (*task, "--eval", "--checkpoint", "example.pt")):
+            with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+                self.parse(*command, "--snn-fusion", "both")
+
+    def test_estimator_budget(self):
+        task = ("--task", "s_him_go2_b0_reflex_climb")
+        self.assertIsNone(self.parse(*task).aux_samples)
+        args = self.parse(*task, "--aux-samples", "0", "--aux-epochs", "5", "--aux-accumulation", "50")
+        self.assertEqual((args.aux_samples, args.aux_epochs, args.aux_accumulation), (0, 5, 50))
+        for option, bad in (("--aux-epochs", "0"), ("--aux-samples", "-1"), ("--aux-accumulation", "-1")):
+            with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+                self.parse(*task, option, bad)
+        with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+            self.parse("fully-snn", "--aux-samples", "0")
+
+    def test_full_rollout_defaults_and_explicit_resume_overrides(self):
+        from graduation.experiments.blind import resolve_shim_budget
+
+        def budget(checkpoint, *extra):
+            args = self.parse("--task", "s_him_go2_b0_reflex_climb", *extra)
+            resolve_shim_budget(args, checkpoint)
+            return args.aux_samples, args.aux_epochs, args.aux_accumulation
+
+        self.assertEqual(budget(None), (0, 1, None))
+        self.assertEqual(budget({"iteration": 2000}), (0, 1, None))
+        self.assertEqual(budget(None, "--aux-epochs", "5"), (0, 5, None))
+        saved = {"aux_budget": {"aux_samples": 8192, "aux_epochs": 1, "aux_accumulation": 1}}
+        self.assertEqual(budget(saved), (8192, 1, 1))
+        self.assertEqual(budget(saved, "--aux-samples", "0"), (0, 1, None))
+        self.assertEqual(budget(saved, "--aux-samples", "0", "--aux-accumulation", "10"), (0, 1, 10))
+        self.assertEqual(budget({"aux_budget": {"aux_samples": 0, "aux_epochs": 5,
+                                                 "aux_accumulation": None}}), (0, 5, None))
+
     def test_go2_task_selects_robot_amp_and_64_input_policy(self):
         cfg, train = load_config("s_him_go2_rough")
         args = self.parse("--task", "s_him_go2_rough")

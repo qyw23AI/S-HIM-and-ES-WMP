@@ -98,6 +98,16 @@ def parse_args(argv=None):
                         help="Use balanced random sampling across envs and ticks for calibration")
     parser.add_argument("--learning-rate", type=float, help="PPO optimizer learning rate")
     parser.add_argument("--aux-learning-rate", type=float, help="Auxiliary estimator learning rate")
+    parser.add_argument("--snn-fusion", choices=("off", "grsn", "lif", "both"), default="off",
+                        help="Opt into FP32 CUDA training kernels (requires Triton, default off)")
+    parser.add_argument("--aux-samples", type=int, default=None,
+                        help="Distinct S-HIM transitions per rollout (default all, 0 = all, 8192 = old cap). "
+                             "Explicit selection resets automatic grouping unless --aux-accumulation is given.")
+    parser.add_argument("--aux-epochs", type=int, default=None,
+                        help="Passes over the same sampled S-HIM transitions (default 1)")
+    parser.add_argument("--aux-accumulation", type=int, default=None,
+                        help="Override microbatches per estimator step. Paper training defaults to at most "
+                             "four balanced steps per pass. Resume restores saved settings.")
     parser.add_argument("--lr-schedule", choices=("fixed", "adaptive"),
                         help="PPO optimizer LR schedule")
     parser.add_argument("--desired-kl", type=float, help="Target KL for adaptive PPO LR schedule")
@@ -167,6 +177,10 @@ def parse_args(argv=None):
     AppLauncher.add_app_launcher_args(parser)
     parser.add_argument("method", nargs="?", choices=("himloco", "ppo-mlp", "fully-snn", "s-him"))
     args, smoke, default_max_x = configure_blind_cli(parser, argv)
+    # [教学] 显式调整辅助学习率时，避免续训载入的 Adam 参数组悄悄覆盖新值。
+    args.override_aux_lr = any(
+        token.split("=", 1)[0] == "--aux-learning-rate" for token in (sys.argv[1:] if argv is None else argv)
+    )
     init_x = args.cmd_curriculum_init_x
     init_y = args.cmd_curriculum_init_y
     max_x = args.cmd_curriculum_max_x
@@ -214,6 +228,15 @@ def parse_args(argv=None):
         parser.error("--ppo-rollout-features requires --paper-training")
     if args.paper_training and (args.method != "s-him" or args.eval):
         parser.error("--paper-training requires S-HIM training")
+    if args.snn_fusion != "off" and (args.method != "s-him" or args.eval):
+        parser.error("--snn-fusion requires S-HIM training")
+    if any(x is not None for x in (args.aux_samples, args.aux_epochs, args.aux_accumulation)):
+        if args.method != "s-him" or args.eval:
+            parser.error("Estimator sampling options require S-HIM training")
+        if args.aux_samples is not None and args.aux_samples < 0:
+            parser.error("--aux-samples must be nonnegative")
+        if any(x is not None and x < 1 for x in (args.aux_epochs, args.aux_accumulation)):
+            parser.error("--aux-epochs and --aux-accumulation must be positive")
     shim_only = (
         "actor_output_norm", "actor_type", "freeze_aux_estimator_stats", "balanced_calibration", "separate_grad_clip",
         "log_std_lr_scale", "swap_temperature", "swap_reduction", "target_mode", "ticks", "en_pop_dim",

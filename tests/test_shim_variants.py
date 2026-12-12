@@ -1,6 +1,7 @@
 """Contract and variant regression checks for single-stage S-HIM."""
 
 import copy
+import importlib.util
 import unittest
 
 import torch
@@ -12,6 +13,155 @@ from graduation.rl.ppo import ppo_update, returns
 
 
 class SHIMVariantsTest(unittest.TestCase):
+    @unittest.skipUnless(torch.cuda.is_available() and importlib.util.find_spec("triton"), "CUDA + Triton")
+    def test_fusion_thresholds_and_local_gradients(self):
+        from graduation.methods.s_him.fusion import _GRSN, _LIF
+        from graduation.snn.neurons import spike
+        from graduation.snn.population_actor import _rect_spike
+
+        def check(reference, actual, inputs):
+            weights = tuple(torch.randn_like(x) for x in reference)
+            for outputs in (reference, actual):
+                self.assertTrue(all(x.isfinite().all() for x in outputs))
+            torch.testing.assert_close(actual, reference, rtol=0, atol=0)
+            torch.testing.assert_close(torch.autograd.grad(actual, inputs, weights),
+                                       torch.autograd.grad(reference, inputs, weights), rtol=0, atol=0)
+
+        torch.manual_seed(37)
+        x = torch.tensor([[-1e-6, 0., .499999, .5, .500001, 1., 1.000001, 1.4]], device="cuda",
+                         requires_grad=True)
+        v, j, f, g = [torch.zeros_like(x, requires_grad=True) for _ in range(4)]
+        beta = torch.full((x.size(1),), .5, device="cuda", requires_grad=True)
+        u = .5 * v + x
+        p = _rect_spike(u, .5)
+        check((u - .5 * p, p), _LIF.apply(x, v, None, .5), (x, v))
+        cur = f * j + (1 - f) * g.relu()
+        u = beta * v + (1 - beta) * (x + cur)
+        p = spike(u - .7)
+        args = (x, v, j, f, g, beta)
+        check((u - .7 * p, cur, p), _GRSN.apply(*args, .7), args)
+
+    @unittest.skipUnless(torch.cuda.is_available() and importlib.util.find_spec("triton"), "CUDA + Triton")
+    def test_fusion_preserves_recurrent_outputs_and_vjps(self):
+        from graduation.methods.s_him.fusion import configure_fusion
+
+        torch.manual_seed(83)
+        model = SHIM(45, 238, 12, history=6, actor_widths=(256, 128), ticks=8, actor_norm="none",
+                     actor_intra_feedback=True, actor_surrogate="rect", actor_threshold=.5,
+                     actor_readout_mode="nlif", grsn_threshold=.7).cuda()
+        keys = tuple(model.state_dict())
+        obs = torch.randn(37, 64, device="cuda", requires_grad=True)
+        history = torch.randn(37, 270, device="cuda", requires_grad=True)
+        target = torch.randn(37, 238, device="cuda")
+        weight = torch.randn(37, 12, device="cuda")
+
+        def run(mode):
+            configure_fusion(model, mode)
+            self.assertEqual(keys, tuple(model.state_dict()))
+            action = model.actor(obs)
+            aux = model.auxiliary_loss(history, target, 1., estimator_stats="batch")[0]
+            params = (obs, history, *model.parameters())
+            grads = torch.autograd.grad((action * weight).sum() + aux, params, allow_unused=True)
+            self.assertIsNotNone(grads[0])
+            self.assertIsNotNone(grads[1])
+            return action.detach(), aux.detach(), grads
+
+        original = run("off")
+        for mode in ("grsn", "lif", "both", "off"):
+            torch.testing.assert_close(run(mode), original, rtol=0, atol=0)
+
+    @torch.no_grad()
+    def test_rollout_snapshots_reuse_storage_and_match_clone_then_stack(self):
+        from graduation.experiments.blind import store_rollout_step
+
+        storage = None
+        fields = (torch.empty(3, 270), torch.empty(3, 238), torch.empty(3, dtype=torch.bool),
+                  torch.empty(12).expand(3, -1))
+        addresses = None
+        for epoch in range(2):
+            expected = []
+            for tick in range(5):
+                for column, x in enumerate(fields):
+                    x.fill_(tick % 2 if x.dtype == torch.bool else 100 * epoch + 10 * tick + column)
+                expected.append(tuple(x.clone() for x in fields))
+                storage = store_rollout_step(storage, fields, tick, 5)
+                pointers = [x.data_ptr() for x in storage]
+                if addresses is None:
+                    addresses = pointers
+                self.assertEqual(pointers, addresses)
+            for x in fields:
+                x.zero_()
+            for actual, entries in zip(storage, zip(*expected), strict=True):
+                self.assertTrue(actual.is_contiguous())
+                self.assertTrue(torch.equal(actual, torch.stack(entries)))
+
+    def test_full_rollout_visits_each_window_once_per_pass_with_bounded_updates(self):
+        from graduation.experiments.blind import update_shim_estimator
+
+        class Counter(torch.nn.Module):
+            def __init__(self, size):
+                super().__init__()
+                self.param = torch.nn.Parameter(torch.tensor(0.0))
+                self.hits = torch.zeros(size, dtype=torch.int32)
+                self.largest = 0
+
+            def auxiliary_loss(self, obs, successor, weight, **kwargs):
+                self.hits.index_add_(0, obs, torch.ones_like(obs, dtype=torch.int32))
+                self.largest = max(self.largest, len(obs))
+                loss = self.param * 0.01
+                return loss, loss.detach(), loss.detach()
+
+        for size, passes, steps in ((160, 1, 1), (8193, 1, 4), (409600, 1, 4), (409600, 5, 20)):
+            with self.subTest(size=size, passes=passes):
+                x = torch.arange(size)
+                model = Counter(size)
+                params = list(model.parameters())
+                optimizer = torch.optim.Adam(params)
+                result = update_shim_estimator(
+                    model, optimizer, params, x, x, samples=0, epochs=passes, accumulation=None,
+                    microbatch=2048, swap_weight=1.0, estimator_stats="batch", diagnostics=False,
+                )
+                self.assertTrue((model.hits == passes).all())
+                self.assertEqual(result["aux_sample_fraction"], 1.0)
+                self.assertEqual(result["aux_sample_visits"], size * passes)
+                self.assertEqual(result["aux_optimizer_steps"], steps)
+                self.assertEqual(optimizer.state[model.param]["step"].item(), steps)
+                self.assertLessEqual(model.largest, 2048)
+                self.assertLessEqual(result["aux_step_samples_max"] - result["aux_step_samples_min"], 1)
+                if size == 409600:
+                    self.assertEqual(result["aux_microbatches"], 200 * passes)
+                    self.assertEqual(result["aux_step_samples_min"], 102400)
+
+    def test_estimator_sampling_and_weighted_tail(self):
+        from graduation.experiments.blind import update_shim_estimator
+
+        class Probe(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.scale = torch.nn.Parameter(torch.tensor(0.0))
+                self.seen = []
+
+            def auxiliary_loss(self, obs, successor, weight, **kwargs):
+                self.seen.extend(obs.tolist())
+                loss = self.scale * obs.mean() / 100
+                return loss, loss.detach(), loss.detach()
+
+        for count, epochs, accumulation, unique, updates in ((0, 1, 3, 9, 1), (5, 2, 1, 5, 4), (99, 1, 2, 9, 2)):
+            model = Probe()
+            params = list(model.parameters())
+            optimizer = torch.optim.SGD(params, lr=1.0)
+            x = torch.arange(9, dtype=torch.float32)
+            result = update_shim_estimator(
+                model, optimizer, params, x, x, samples=count, epochs=epochs, accumulation=accumulation,
+                microbatch=4, swap_weight=1.0, estimator_stats="batch", diagnostics=False,
+            )
+            self.assertEqual(len(set(model.seen)), unique)
+            self.assertEqual(len(model.seen), unique * epochs)
+            self.assertEqual(result["aux_sample_visits"], len(model.seen))
+            self.assertEqual(result["aux_optimizer_steps"], updates)
+            if count == 0:
+                self.assertAlmostEqual(model.scale.item(), -0.04)
+
     def test_multiscale_trace_and_reflex_run_with_strict_spike_meter(self):
         policy = SHIM(45, 238, 12, history=12, estimator_width=128, multiscale_beta=True,
                       dual_spike_trace_readout=True, actor_intra_feedback=True, actor_proprio_error=True)

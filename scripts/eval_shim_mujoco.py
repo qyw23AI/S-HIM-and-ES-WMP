@@ -671,6 +671,8 @@ def view_amp_live(robot="go2", clip_filter=None, dynamics=False):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument("--method", choices=("s-him", "fully-snn"), default="s-him")
+    parser.add_argument("--spawn-z", type=float, help="Override the policy replay spawn height in meters")
     parser.add_argument("--robot", choices=("a1", "go2"), default="a1")
     parser.add_argument("--validate-amp", action="store_true",
                         help="Replay synthetic AMP clips through PD dynamics instead of loading a policy.")
@@ -699,9 +701,22 @@ def main():
     if args.checkpoint is None:
         parser.error("--checkpoint is required unless --validate-amp is given")
 
-    profile = ROBOT_PROFILES[args.robot]
-    policy, iteration = load_shim_policy(args.checkpoint, expected_robot=args.robot)
-    print(f"LOADED S-HIM iter={iteration} robot={args.robot} from {args.checkpoint}", flush=True)
+    profile = ROBOT_PROFILES[args.robot].copy()
+    if args.spawn_z is not None:
+        if not 0 < args.spawn_z < float("inf"):
+            parser.error("--spawn-z must be finite and positive")
+        profile["spawn_z"] = args.spawn_z
+    if args.method == "fully-snn":
+        from graduation.methods.fully_snn.rma import load_rma_policy
+
+        checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
+        if (checkpoint.get("robot", "a1") != args.robot
+                or checkpoint.get("joint_names", profile["joint_names"]) != profile["joint_names"]):
+            raise ValueError("RMA checkpoint robot or joint order mismatch")
+        policy, iteration = load_rma_policy(checkpoint, 45, 238, 270, 12, "cpu")
+    else:
+        policy, iteration = load_shim_policy(args.checkpoint, expected_robot=args.robot)
+    print(f"LOADED {args.method} iter={iteration} robot={args.robot} from {args.checkpoint}", flush=True)
     model = profile["builder"](terrain=args.terrain, step_height=args.step_height)
 
     analyze_and_render(model, policy, args.command, args.steps, args.sheet, args.step_height, 1.5, 0.31,

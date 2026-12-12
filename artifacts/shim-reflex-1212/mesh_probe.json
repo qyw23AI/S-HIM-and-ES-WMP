@@ -1,0 +1,908 @@
+{
+  "scope": "Reconstructed +x centre lines before PhysX cooking. Coordinates relative to tile centre.",
+  "source_sha256": {
+    "/home/qyw/Graduation project/graduation/legacy/base/s_him_base_config.py": "ff781f2df4e707f733aa92dbe510678134ab7c341eedf3b63ee780c07b5a60f4",
+    "/home/qyw/Graduation project/graduation/legacy/s_him/s_him_rough_cmdcur_config.py": "ed00693e3b6ec8e20fa0f70b96f2993993449a6908667b58e0a717dc200dd5cc",
+    "/home/qyw/Graduation project/third_party/MyHIMLoco/isaaclab_migration/himloco_lab/terrain/rough.py": "d8adc6ad156ff05c4d8dc4c8b3bc746fba85b0bf81982afd044d4bab411bce92",
+    "/home/qyw/Graduation project/third_party/MyHIMLoco/isaaclab_migration/himloco_lab/terrain/heightfield.py": "deab45d5ce3ea301e2f4184d126c19345d4ed11f602f7de77d4a5d10baa73071",
+    "/home/qyw/MyHIMLoco/IsaacGymEnvs/IsaacLab/source/isaaclab/isaaclab/terrains/height_field/utils.py": "a8820498ecb5ba6535a27bf3d8c5baf9069d2314d8e7fd9d950f60912e301725"
+  },
+  "tasks": {
+    "s_him_go2_b0_reflex_climb": {
+      "snapshot_verified": "runs/s-him-long/b0_round/SHIM_B0_go2/config_snapshot.json",
+      "config": {
+        "num_rows": 10,
+        "num_cols": 20,
+        "horizontal_scale": 0.1,
+        "vertical_scale": 0.005,
+        "slope_treshold": 0.75,
+        "terrain_length": 8.0,
+        "terrain_width": 8.0,
+        "terrain_proportions": [
+          0.1,
+          0.2,
+          0.3,
+          0.3,
+          0.1
+        ],
+        "border_size": 25,
+        "mesh_type": "trimesh",
+        "curriculum": true,
+        "selected": null
+      },
+      "up_columns_zero_based": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "vertical_if_rise_above_m": 0.075,
+      "levels": [
+        {
+          "level": 0,
+          "rise_m": 0.05,
+          "run_m": 0.1,
+          "shape": "inclined",
+          "first_lower_x_m": 1.2,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 1,
+          "rise_m": 0.065,
+          "run_m": 0.1,
+          "shape": "inclined",
+          "first_lower_x_m": 1.2,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 2,
+          "rise_m": 0.085,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 3,
+          "rise_m": 0.1,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 4,
+          "rise_m": 0.12,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 5,
+          "rise_m": 0.14,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 6,
+          "rise_m": 0.155,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 7,
+          "rise_m": 0.175,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 8,
+          "rise_m": 0.19,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 9,
+          "rise_m": 0.21,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        }
+      ]
+    },
+    "himloco_go2_b0_reflex_climb": {
+      "snapshot_verified": "runs/s-him-long/b0_round/ANN_B0_go2/config_snapshot.json",
+      "config": {
+        "num_rows": 10,
+        "num_cols": 20,
+        "horizontal_scale": 0.1,
+        "vertical_scale": 0.005,
+        "slope_treshold": 0.75,
+        "terrain_length": 8.0,
+        "terrain_width": 8.0,
+        "terrain_proportions": [
+          0.1,
+          0.2,
+          0.3,
+          0.3,
+          0.1
+        ],
+        "border_size": 25,
+        "mesh_type": "trimesh",
+        "curriculum": true,
+        "selected": null
+      },
+      "up_columns_zero_based": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "vertical_if_rise_above_m": 0.075,
+      "levels": [
+        {
+          "level": 0,
+          "rise_m": 0.05,
+          "run_m": 0.1,
+          "shape": "inclined",
+          "first_lower_x_m": 1.2,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 1,
+          "rise_m": 0.065,
+          "run_m": 0.1,
+          "shape": "inclined",
+          "first_lower_x_m": 1.2,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 2,
+          "rise_m": 0.085,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 3,
+          "rise_m": 0.1,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 4,
+          "rise_m": 0.12,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 5,
+          "rise_m": 0.14,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 6,
+          "rise_m": 0.155,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 7,
+          "rise_m": 0.175,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 8,
+          "rise_m": 0.19,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 9,
+          "rise_m": 0.21,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        }
+      ]
+    },
+    "s_him_a1_b0_reflex_climb": {
+      "snapshot_verified": null,
+      "config": {
+        "num_rows": 10,
+        "num_cols": 20,
+        "horizontal_scale": 0.1,
+        "vertical_scale": 0.005,
+        "slope_treshold": 0.75,
+        "terrain_length": 8.0,
+        "terrain_width": 8.0,
+        "terrain_proportions": [
+          0.1,
+          0.2,
+          0.3,
+          0.3,
+          0.1
+        ],
+        "border_size": 25,
+        "mesh_type": "trimesh",
+        "curriculum": true,
+        "selected": null
+      },
+      "up_columns_zero_based": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "vertical_if_rise_above_m": 0.075,
+      "levels": [
+        {
+          "level": 0,
+          "rise_m": 0.05,
+          "run_m": 0.1,
+          "shape": "inclined",
+          "first_lower_x_m": 1.2,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 1,
+          "rise_m": 0.065,
+          "run_m": 0.1,
+          "shape": "inclined",
+          "first_lower_x_m": 1.2,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 2,
+          "rise_m": 0.085,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 3,
+          "rise_m": 0.1,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 4,
+          "rise_m": 0.12,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 5,
+          "rise_m": 0.14,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 6,
+          "rise_m": 0.155,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 7,
+          "rise_m": 0.175,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 8,
+          "rise_m": 0.19,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 9,
+          "rise_m": 0.21,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        }
+      ]
+    },
+    "himloco_a1_b0_reflex_climb": {
+      "snapshot_verified": null,
+      "config": {
+        "num_rows": 10,
+        "num_cols": 20,
+        "horizontal_scale": 0.1,
+        "vertical_scale": 0.005,
+        "slope_treshold": 0.75,
+        "terrain_length": 8.0,
+        "terrain_width": 8.0,
+        "terrain_proportions": [
+          0.1,
+          0.2,
+          0.3,
+          0.3,
+          0.1
+        ],
+        "border_size": 25,
+        "mesh_type": "trimesh",
+        "curriculum": true,
+        "selected": null
+      },
+      "up_columns_zero_based": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "vertical_if_rise_above_m": 0.075,
+      "levels": [
+        {
+          "level": 0,
+          "rise_m": 0.05,
+          "run_m": 0.1,
+          "shape": "inclined",
+          "first_lower_x_m": 1.2,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 1,
+          "rise_m": 0.065,
+          "run_m": 0.1,
+          "shape": "inclined",
+          "first_lower_x_m": 1.2,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 2,
+          "rise_m": 0.085,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 3,
+          "rise_m": 0.1,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 4,
+          "rise_m": 0.12,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 5,
+          "rise_m": 0.14,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 6,
+          "rise_m": 0.155,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 7,
+          "rise_m": 0.175,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 8,
+          "rise_m": 0.19,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        },
+        {
+          "level": 9,
+          "rise_m": 0.21,
+          "run_m": 0.0,
+          "shape": "vertical",
+          "first_lower_x_m": 1.3,
+          "upper_edges_x_m": [
+            1.3,
+            1.6,
+            1.9,
+            2.2,
+            2.5,
+            2.8,
+            3.1,
+            3.4,
+            3.7
+          ],
+          "n_risers": 9
+        }
+      ]
+    }
+  }
+}

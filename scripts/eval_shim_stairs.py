@@ -33,7 +33,13 @@ def run(args):
         obs, critic = adapter.reset()
         cfg = torch.load(args.checkpoint, map_location=env.device, weights_only=True)
         width = adapter.num_one_step_obs
-        if args.method == "himloco":
+        if args.method == "fully-snn":
+            from graduation.methods.fully_snn.rma import load_rma_policy
+
+            if cfg.get("robot", "a1") != args.robot or cfg.get("joint_names", list(env.core.dof_names)) != list(env.core.dof_names):
+                raise ValueError("RMA checkpoint robot or joint order mismatch")
+            policy, _ = load_rma_policy(cfg, width, critic.shape[1], obs.shape[1], adapter.num_actions, env.device)
+        elif args.method == "himloco":
             from graduation.legacy import class_to_dict
             from graduation.legacy.base.s_him_base_config import SHIMBaseCfgPPO
             from graduation.sim.himloco import himloco_policy_kwargs
@@ -138,7 +144,7 @@ def main():
     from isaaclab.app import AppLauncher
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--method", choices=("s-him", "himloco"), default="s-him")
+    parser.add_argument("--method", choices=("s-him", "himloco", "fully-snn"), default="s-him")
     parser.add_argument("--robot", choices=("a1", "go2"), default="a1")
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)

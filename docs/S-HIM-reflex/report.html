@@ -1,0 +1,1068 @@
+<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>S-HIM | 跨过第一阶之后</title><style>
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding:66px}
+body{margin:0;background:#f6f7f3;color:#20323a;font:16px/1.92 system-ui,"Noto Sans CJK SC",sans-serif}
+main{max-width:940px;margin:auto;padding:0 28px 80px}
+nav{display:flex;gap:23px;background:#132e38;position:sticky;top:0;z-index:8;overflow:auto;padding:12px max(22px,calc((100vw - 884px)/2));font-size:14px;white-space:nowrap}
+nav a,nav strong{color:white;text-decoration:none}nav strong{color:#8cdece;margin-right:auto}
+h1,h2,h3{line-height:1.46;color:#132e38;letter-spacing:-.015em}
+h1{font-size:clamp(27px,4.4vw,42px);margin:42px 0 4px}
+h1+p{font-size:14px;color:#5f7275;margin-top:6px}
+h2{font-size:25px;margin:45px 0 10px;border-top:1px solid #bdcdcc;padding-top:22px}
+h3{font-size:20px;margin:28px 0 10px}strong{color:#103f49}
+a{color:#006b65;text-decoration:underline;text-underline-offset:.24em}
+blockquote{padding:12px 24px;border-left:4px solid #118774;background:#eaf1ed;margin:20px 0}
+li+li{margin-top:13px}li{padding-left:4px}ul,ol{padding-left:24px}
+.scroll{overflow:auto}table{border-collapse:collapse;font-size:14px;line-height:1.7;width:100%;background:white;min-width:600px; font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid #dde6e4}th{background:#20434c;color:#fff}
+tr:nth-child(even){background:#ecf2ef}tr:hover{background:#dceee7}
+code{overflow-wrap:anywhere}pre{padding:18px;background:#15343d;color:#e5f2ef;font:13px/1.7 monospace;overflow:auto;border-radius:6px}
+figure{background:white;border:1px solid #d5dfdc;border-radius:12px;padding:23px 28px;margin:24px 0 8px;box-shadow:0 8px 30px #183a4210}
+figure h2{font-size:22px;margin:0 0 10px;padding:0;border:none}
+figcaption{font-size:13px;color:#587074;margin:4px 0}
+figure label{font-size:14px;display:inline-block;padding:5px 13px;background:#f0f3f2;cursor:pointer;border-radius:4px;margin:5px 5px 3px 0}
+figure input{position:absolute;opacity:0}input:checked+label{color:white;background:#17454d}input:focus-visible+label{outline:3px solid #e4955a}
+.chart{display:none}.row{display:grid;grid-template-columns:65px auto;align-items:center;padding:5px 36px 5px 0;border-bottom:1px solid #e8eeec}
+.row span,.track b{font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.track{height:10px;margin:7px 0;display:flex;align-items:center;background:#f1f4f3;border-radius:2px}
+.track i{display:inline-block;background:#b56a3e;height:100%;border-radius:2px;flex-shrink:0}
+.track b{margin-left:8px;color:#7c472c}.track.snn i{background:#0d887a}.track.snn b{color:#00675e}
+.keys{display:flex;gap:20px;margin:12px 0 5px;font-size:14px}.keys b:first-child{color:#9b522e}.keys b:last-child{color:#067665}
+#c0:checked~.p0,#c1:checked~.p1,#c2:checked~.p2{display:block}
+#cost,#budget,#protocol{margin-top:50px;border-top:5px solid #175960}
+@media (max-width:650px){body{font-size:15px}main{padding:0 17px 55px}nav{gap:15px;padding:10px 17px}figure{padding:15px}figure label{font-size:13px;padding:4px 7px}h2{font-size:21px}h3{font-size:17px}}
+@media print{nav,figure label{display:none}body{background:white;font-size:11pt}figure,table,blockquote{break-inside:avoid}h2,h3{break-after:avoid}pre{white-space:pre-wrap}#protocol{break-before:page}html{scroll-behavior:auto}}
+</style><body id="top"><nav><strong>S-HIM　/　12.12</strong><a href="#top">主线</a><a href="#graph">实测</a><a href="#base">基线</a><a href="#budget">全量训练</a><a href="#cost">训练成本</a><a href="#protocol">协议</a><a href="#check">验收</a></nav><main><h1>S-HIM 盲走研究｜跨过第一阶之后</h1>
+<p>2026 年 12 月 12 日 · 开题报告盲走部分 · 单种子仿真诊断与下一轮实验方案</p>
+<p><strong>现在最值得研究的现象，是同一台 A1 可以连续 16 次跨过 16 厘米单级台阶，遇到同样高度的十级楼梯却一次也走不完。</strong> 这个现象出现在你的 S-HIM L4 第 5000 轮权重上。它已经具备跨过单个障碍的动作能力。接下来的问题是，连续遇到台阶时，哪一次触碰打乱了步态，为什么没能恢复？</p>
+<blockquote>
+<p><strong>补充审计｜估计器已从 2% 改为全量</strong>　新默认已在 Go2 每轮 409600 条的规模上验证，仍只更新 4 次。三批 Go2 离线采样中，旧设置覆盖 432 / 3867 次疑似受阻。全量多更新改善了总体速度估计，却让受阻附近的误差变大。先查训练预算，再谈脉冲表达能力。FullySNN 只通过了适配版短测。 <a href="#budget">估计器对照与 FullySNN 验收</a> · <a href="../../artifacts/shim-reflex-1212/estimator-plan.csv">新命令表</a></p>
+</blockquote>
+<h2>一条讲得通、也可能被实验推翻的主线</h2>
+<p><strong>建议题目｜面向四足机器人盲走的低计算成本脉冲控制与碰阶恢复</strong></p>
+<p>可以这样向导师讲。</p>
+<blockquote>
+<p>看不到地形的机器人，脚撞上台阶以后，才有机会从关节运动里发现这一步出了偏差。平时，它需要用较低的计算成本维持速度和稳定。遇到意外阻挡时，它需要在接下来的几个控制周期内改动正在摆动的腿，同时让承重腿继续稳住身体。如果一只脚已经被挡住，下一次摆动还沿用同样的动作，机器人就可能原地反复撞阶。我的研究先检验脉冲控制能保留多少日常运动性能，再检验把短时间内的受阻信号积累起来、结合步态相位触发局部修正，能否减少重复碰撞，让机器人恢复连续上楼。</p>
+</blockquote>
+<p>论文的两个问题可以各自独立回答。第一，达到相近跟踪与越障表现时，S-HIM 的理论推理开销能降多少？第二，同样的输入、训练预算和控制频率下，泄漏、阈值和复位能否让一次受阻更快转化为合适的动作？<strong>第二问需要与有记忆的连续网络对比。</strong> 即便两者恢复一样快，只要脉冲方案达到相同可靠性且成本更低，第一问依然有结果。</p>
+<p>开题的 A1、Isaac Lab 单阶段在线强化学习、MuJoCo 跨仿真验证都保留。把 Go2 用作故障诊断及后续跨机型复核，独立训练和统计。WMP 的视觉线留在另一部分，不给盲走策略引入教师或外部地形输入。当前第一个阶段已能做闭环评测，第二阶段需要补齐匹配基线和机制证据。</p>
+<h2>先读最关键的实测</h2><figure id="graph"><h2>A1 通过次数 · 每档 16 个起点</h2><figcaption>5000 轮 · 0.6 m/s · 垂直阶沿 · 可切换台阶数量和起身高度</figcaption><input id="c0" type="radio" name="scene" checked><label for="c0">十级 · 42 cm</label><input id="c1" type="radio" name="scene" ><label for="c1">单级 · 42 cm</label><input id="c2" type="radio" name="scene" ><label for="c2">十级 · 34 cm</label><div class="keys"><b>■　HIMLoco ANN</b><b>■　S-HIM L4</b></div><div class="chart p0"><div class="row"><span>6 cm</span><div><div class="track ann"><i style="width:37.5%"></i><b>6</b></div><div class="track snn"><i style="width:100.0%"></i><b>16</b></div></div></div><div class="row"><span>8 cm</span><div><div class="track ann"><i style="width:37.5%"></i><b>6</b></div><div class="track snn"><i style="width:100.0%"></i><b>16</b></div></div></div><div class="row"><span>10 cm</span><div><div class="track ann"><i style="width:31.25%"></i><b>5</b></div><div class="track snn"><i style="width:100.0%"></i><b>16</b></div></div></div><div class="row"><span>12 cm</span><div><div class="track ann"><i style="width:43.75%"></i><b>7</b></div><div class="track snn"><i style="width:100.0%"></i><b>16</b></div></div></div><div class="row"><span>14 cm</span><div><div class="track ann"><i style="width:31.25%"></i><b>5</b></div><div class="track snn"><i style="width:37.5%"></i><b>6</b></div></div></div><div class="row"><span>16 cm</span><div><div class="track ann"><i style="width:12.5%"></i><b>2</b></div><div class="track snn"><i style="width:0.0%"></i><b>0</b></div></div></div><div class="row"><span>18 cm</span><div><div class="track ann"><i style="width:25.0%"></i><b>4</b></div><div class="track snn"><i style="width:0.0%"></i><b>0</b></div></div></div></div><div class="chart p1"><div class="row"><span>12 cm</span><div><div class="track ann"><i style="width:68.75%"></i><b>11</b></div><div class="track snn"><i style="width:100.0%"></i><b>16</b></div></div></div><div class="row"><span>14 cm</span><div><div class="track ann"><i style="width:18.75%"></i><b>3</b></div><div class="track snn"><i style="width:100.0%"></i><b>16</b></div></div></div><div class="row"><span>16 cm</span><div><div class="track ann"><i style="width:75.0%"></i><b>12</b></div><div class="track snn"><i style="width:100.0%"></i><b>16</b></div></div></div><div class="row"><span>18 cm</span><div><div class="track ann"><i style="width:81.25%"></i><b>13</b></div><div class="track snn"><i style="width:81.25%"></i><b>13</b></div></div></div></div><div class="chart p2"><div class="row"><span>6 cm</span><div><div class="track ann"><i style="width:75.0%"></i><b>12</b></div><div class="track snn"><i style="width:100.0%"></i><b>16</b></div></div></div><div class="row"><span>8 cm</span><div><div class="track ann"><i style="width:56.25%"></i><b>9</b></div><div class="track snn"><i style="width:100.0%"></i><b>16</b></div></div></div><div class="row"><span>10 cm</span><div><div class="track ann"><i style="width:68.75%"></i><b>11</b></div><div class="track snn"><i style="width:100.0%"></i><b>16</b></div></div></div><div class="row"><span>12 cm</span><div><div class="track ann"><i style="width:62.5%"></i><b>10</b></div><div class="track snn"><i style="width:100.0%"></i><b>16</b></div></div></div><div class="row"><span>14 cm</span><div><div class="track ann"><i style="width:37.5%"></i><b>6</b></div><div class="track snn"><i style="width:43.75%"></i><b>7</b></div></div></div><div class="row"><span>16 cm</span><div><div class="track ann"><i style="width:25.0%"></i><b>4</b></div><div class="track snn"><i style="width:12.5%"></i><b>2</b></div></div></div><div class="row"><span>18 cm</span><div><div class="track ann"><i style="width:50.0%"></i><b>8</b></div><div class="track snn"><i style="width:0.0%"></i><b>0</b></div></div></div></div><figcaption>每格为同一检查点的固定起点计数。两者历史训练配方不同，无法由此单独归因于网络结构。</figcaption></figure>
+<p>本轮用 14 份现有权重做了 <strong>2336 个楼梯回合、128 个平地终线回合和 54 条定时平地记录</strong>。覆盖多个训练时点，训练种子没有因此增加。以下数字都是固定开发场景，属于诊断数据。这组历史回放没有重新训练。后续的单轮估计器对照与两阶段短测另列。</p>
+<h3>A1 的两个 5000 轮检查点</h3>
+<p>同为 0.6 m/s 前进指令，起身高度 42 cm，垂直阶沿，每格 16 个相同起点，表中填通过次数。十级梯每级踏面节距 31 cm，有 16 秒完成。ANN 是迁移至 Isaac Lab 的 HIMLoco 参考版。L4 是旧版 S-HIM，使用五帧历史和对角步态 AMP。两者的训练条件有差异。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>每级高度</th>
+<th style="text-align: right;">ANN 单级</th>
+<th style="text-align: right;">ANN 十级</th>
+<th style="text-align: right;">L4 单级</th>
+<th style="text-align: right;">L4 十级</th>
+<th>L4 十级失败原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>12 cm</td>
+<td style="text-align: right;">11</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">16</td>
+<td>全部通过</td>
+</tr>
+<tr>
+<td>14 cm</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">6</td>
+<td>10 次超时</td>
+</tr>
+<tr>
+<td>16 cm</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">0</td>
+<td>15 次超时，1 次侧出</td>
+</tr>
+<tr>
+<td>18 cm</td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;">0</td>
+<td>13 次超时，3 次侧出</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>12 cm 做保底，14 cm 做主实验，16 cm 做压力测试。</strong> 14 cm 能同时看到成功与失败，便于对照。16 cm 的单级仍全过，适合检查连续换步。18 cm 用来观察上限。高度是根据开发集选的，最终要换起点和节距复核。</li>
+<li><strong>先盯第二级以后的碰撞。</strong> 在 16 cm 十级梯，L4 有 12 回合检测到前足撞首阶立面，12 次后来同足都在上方踏面承重，只有 4 次在 400 ms 内达到标准。全程仍为 0/16。把每条腿到过的最高承重级数取最小值，16 回合中位数为 3.5 级。前两腿的对应值为 5 级，后两腿为 3.5 级。这个差距提示要看前后腿配合，单凭级差不能判定后腿有缺陷。</li>
+<li><strong>用重复撞同一级描述卡住。</strong> 每回合从第 2 级起，找出同一只脚撞同一级次数最多的那一组，12、14、16 cm 下这个次数的中位数分别为 2、3、8。16 cm 有 11/16 回合至少出现一次同足同阶撞击 5 次以上。卡得越久本来就越容易积累碰撞，正式实验还要比较首次碰撞后固定时间内的重撞率。</li>
+<li><strong>不能把单级和十级的差值当作概率。</strong> 单级上面是一块长平台，十级后面紧跟下一道立面，落脚空间和终线都不同。ANN 在 14 cm 甚至单级低于十级。阶高与表现也不单调，所以保留每档原始结果。</li>
+</ul>
+<h3>“低能耗、接近 ANN”已经有多远</h3>
+<p>以下仍用上面两份权重。固定初始姿态在平地走 10 秒，取第 2 至 10 秒，速度误差是机身前向速度的逐帧均方根误差。每个条件只有一条轨迹。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>前进指令</th>
+<th style="text-align: right;">ANN 速度误差</th>
+<th style="text-align: right;">L4 速度误差</th>
+<th style="text-align: right;">ANN 理论开销</th>
+<th style="text-align: right;">L4 理论开销</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0.3 m/s</td>
+<td style="text-align: right;">第 163 步失稳</td>
+<td style="text-align: right;">0.1213 m/s</td>
+<td style="text-align: right;">未计</td>
+<td style="text-align: right;">216.1 nJ/决策</td>
+</tr>
+<tr>
+<td>0.6 m/s</td>
+<td style="text-align: right;">0.0457 m/s</td>
+<td style="text-align: right;">0.0488 m/s</td>
+<td style="text-align: right;">1113.7 nJ/决策</td>
+<td style="text-align: right;">234.5 nJ/决策</td>
+</tr>
+<tr>
+<td>1.0 m/s</td>
+<td style="text-align: right;">0.0515 m/s</td>
+<td style="text-align: right;">0.1148 m/s</td>
+<td style="text-align: right;">1113.7 nJ/决策</td>
+<td style="text-align: right;">253.9 nJ/决策</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>最有希望的证据是 0.6 m/s。</strong> 两者误差相差约 0.0031 m/s，L4 理论仿射运算开销低约 79%。但 1.0 m/s 下 L4 误差超过 ANN 两倍。先写“在一个常用速度的初测中接近”，把低速失稳和高速跟踪作为下一轮必测项。</p>
+<p>这里用仓库 SynapticMeter 的 45 nm 计价约定。0.6 m/s 时，ANN 每决策 242112 个 MAC，L4 为 30844 个 MAC 和平均 102900.6 个 AC。以 4.6 pJ/MAC 和 0.9 pJ/AC 换算。在线调用的仿射权重分别为 242112 和 81468 个，约差三倍。<strong>必须补一个同规模小 ANN</strong>，才能区分省下的开销有多少来自网络变小。未计内存读写、非线性、状态更新、设备调度、电机及整机功耗。部署实现有实值输入投影、门控和连续膜电位读出，宜写“脉冲主干和连续读出”，并交代全脉冲目标与当前实现的边界。</p>
+<h3>两个会改变结论的变量</h3>
+<p><strong>训练轮次和起身高度。</strong> 按原 34 cm 回放，A1 的 12 cm 十级梯上，ANN 从 2000 轮的 0/16 到 5000 轮的 10/16，L4 从 0/16 到 16/16。D6 的 2000 轮是 3/16，但混入了台阶 AMP、关节误差直连、指令和奖励变动。不要根据 2000 轮排名淘汰 L4。旧回放的 34 cm 改为训练配置的名义 42 cm 后，ANN 5000 的平地到终线由 0/16 到 16/16，12 cm 十级梯却从 10/16 降为 7/16。两种设置都保留，主表按训练名义高度统一。仅改了这个高度，未复刻全部训练随机化。</p>
+<p><strong>台阶边缘。</strong> 重建 B0 的训练三角网格后发现，前两档 5 和 6.5 cm 是水平延伸 10 cm 的小斜面，第三档 8.5 cm 起才变成直面。每提升一级时，坡度和高度可能一起改变。把 Go2 的 8.5 cm 每个直角沿加上 10 cm 长的斜面，在同一组起点上，R3-ANN 从 0/16 到 16/16，R3 S-HIM 从 0/16 到 12/16，R8 从 0/16 到 16/16。斜面也缩短了平整落脚区。这说明几何差异很重要，尚不能单独解释训练失败。<strong>先把高度和边缘形状分开评测，再决定是否改训练课程。</strong> 该检查针对 B0，不能反推旧 L4 的训练网格完全一致。</p>
+<h2 id="base">基线要分成三层</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>层次</th>
+<th>保留或新建哪些对照</th>
+<th>能回答什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>参考实现</td>
+<td>原始 Isaac Gym HIMLoco 作为来源，现有 A1 Isaac Lab Stage 4 无 AMP 的 ANN 作为实测参考。另列 L4、D6</td>
+<td>旧系统实际能做到什么。没有同设置 Gym 权重时，不给迁移损失报数字</td>
+</tr>
+<tr>
+<td>同任务比较</td>
+<td>在 A1 B0 下各跑 ANN 关/开 AMP 和 S-HIM 关/开 AMP。无 AMP 组补 FullySNN RMA 适配版</td>
+<td>在各自实现内，加这套 AMP 改善还是妨碍上楼。横向比较整套系统</td>
+</tr>
+<tr>
+<td>机制比较</td>
+<td>用同一套训练器、同一辅助损失、同一输入与更新预算，分别换历史编码器和动作网络，再单独试反射支路</td>
+<td>哪部分使信息变得可读、可用，脉冲阈值是否有额外贡献</td>
+</tr>
+</tbody>
+</table></div>
+<p>B0 已经改变净空奖励、指令和晋级规则。关掉 AMP 得到的是 B0 无 AMP 对照。要独立估计迁移影响，需再将 Gym 和 Lab 按同一 A1 资产、观察顺序、复位、指令、奖励、步长及地形分布训练，然后在同一外部场景评测。若暂时没有这组条件，固定 Isaac Lab 作为所有新实验的共同平台，就可以先回答本课题的核心问题。</p>
+<p><strong>最容易被忽略的是估计器学了多少。</strong> 查 Go2 B0 与 R3 的日志和权重，两边 2000 轮都采样 8.192 亿条环境转移，PPO 各更新 40000 次，AMP 判别器各更新 4000 次。但 ANN 估计器每轮把 409600 条样本用 5 遍，S-HIM 随机选 8192 条用 1 遍。估计器分别更新 40000 和 8000 次。按重复使用也计入的样本次数算，相差 250 倍。这个倍数仅适用于辅助训练。温度、损失求和或取均值、学习率和指令晋级时点也不同。现阶段不能凭这两组权重判定哪种神经元表达能力弱。</p>
+<h2>怎么把脉冲动力学讲成可检验的机制</h2>
+<p>猫在摆动腿和支撑腿受到类似足背刺激时，反应不同。人走路绊到障碍，摆动前段常直接抬高，后段可能先落地、下一步再越过。对机器人最有启发的是<strong>相同的受阻信号，要结合这条腿此刻正在做什么来解释</strong>。这只借鉴功能原理，不能把人的生理反射时延照搬给机器人。<a href="https://doi.org/10.1152/jn.1979.42.4.936">Forssberg，1979</a> · <a href="https://doi.org/10.1152/jn.2000.83.4.2093">Schillings 等，2000</a></p>
+<p>普通神经网络已经在 ANYmal 上展示了依赖本体历史的绊碰恢复。HIM 也已经用显式速度与隐变量表示机器人响应。应把创新落在<strong>同样的信息与计算约束下，短时积累、触发和复位怎样影响重复碰阶与后续支撑</strong>。相关前例见 <a href="https://arxiv.org/pdf/2010.11251#page=5">Lee 等，图 3、5、6</a>、<a href="https://arxiv.org/abs/2312.11460">HIM</a>、<a href="https://arxiv.org/abs/2404.15597">GRSN</a> 和 <a href="https://arxiv.org/abs/2310.05022">足式脉冲控制</a>。</p>
+<p>建议先做一个很小的逐腿修正分支，四条腿共享参数，左右腿做符号对齐。保留已有主干和单阶段训练。下面是待验证的设计。</p>
+<ol>
+<li><strong>察觉受阻。</strong> 对每条腿用上一目标角减实际角，得到误差 e。现有归一化下 e = 0.25 × 上次动作 − (q − 默认角)。再取相邻真实帧的误差变化、关节速度与摆动意图。只用本体历史估计相位，支撑、早摆、晚摆可以有不同的修正。不能一见大误差就抽脚，负重也会造成误差。</li>
+<li><strong>决定要不要管。</strong> 对真实的 20 ms 采样依次积累证据。泄漏使旧偏差衰减，超过阈值发放脉冲并做软复位。再用短暂衰减的脉冲痕迹调节这条腿的三个关节目标。门控和输出方向由网络学习，输出限幅，默认保持原步态。并行检验漏触发和支撑腿误触发。</li>
+<li><strong>保证下一步接得上。</strong> 容许当次绕过或下一摆重试。重点看同足重新承重、另一条腿接上、机身继续前进。如果单脚抬高了，但其余腿失稳或整梯没改善，修正失败。</li>
+<li><strong>用对照检验必要性。</strong> 对同一主干比较无支路、普通逐腿 MLP、连续泄漏记忆、脉冲泄漏记忆。后三组共享输入、相位门、输出上限与近似参数量。再从同一碰撞前状态分叉，做关闭、延后 1 或 3 帧、取消相位门和取消复位。只有动力学对照支持时，才把收益归于脉冲。</li>
+</ol>
+<p>现有动作网络每次把同一观测处理 8 个内部微步，物理世界在这 8 步里没有前进。控制器仍是每 20 ms 看一次世界。所谓“快”，必须用碰撞后少等几帧、少撞几次、更早恢复支撑来证明。5 ms 的接触采样只提高测量精度。</p>
+<h2>对表达能力，先问三个小问题</h2>
+<p><strong>能读出来吗？</strong> 冻结两套网络，喂完全相同的历史。分别从当前观测、原始历史、3 维速度、16 维隐变量及二者与观测的组合，预测哪条腿受阻、相位和未来 400 ms 是否重新承重。按完整起点、地形和来源策略留出，报告每条腿的平均精度 AP、事件占比与速度误差。既有 A1 对齐分析里，在 D6 轨迹上，跨阶状态用当前观测的 AP 已有 0.789，加入 ANN、L4、D6 隐变量后为 0.770、0.805、0.789。证据支持继续查信息怎样被使用。<a href="../S-HIM-stairs/estimator-comparison-2000.md">既有同输入分析</a></p>
+<p><strong>策略用了吗？</strong> 本轮另取 Go2 的 477 个首碰场景，从接触前同一物理状态走一次相同动作，分别保留楼梯或移除楼梯。去重后有 270 对不同输入。对每个策略，把碰撞观测保留，只将它自己的 3+16 维估计换回无阶分支的值。撞击腿三关节目标变化的中位数，R3-ANN 为 0.0029 rad，R3 S-HIM 为 0.0332 rad。说明两套策略对估计通路的依赖可能不同。替换量大也可能放大噪声。</p>
+<p><strong>用对了吗？</strong> 在相同的碰后楼梯状态，把看到碰阶和没看到碰阶时生成的两个动作分别执行 20 ms。477 个物理场景的撞击足额外竖直位移中位数，R3-ANN 为 +0.293 mm，R3 S-HIM 为 −0.092 mm，R8 为 +0.486 mm。数值很小，动作方向还取决于相位。不能从这一步判定反射优劣。下一步要在 A1 的后续台阶上做多帧闭环干预，确认快速动作能否真的减少重撞。</p>
+<h2>下一步按这个顺序做</h2>
+<ol>
+<li><strong>先冻结测试。</strong> 保存两份 5000 轮参考权重、历史评测和校验值。以 A1 42 cm 起身为主，保留 34 cm 敏感性测试。主比较固定 12、14、16 cm，单级和十级都测。补匹配几何的 Isaac Lab 名义测试，再单列噪声、动作延迟和外力扰动。</li>
+<li><strong>先做估计器短期对照，再跑 A1。</strong> Go2 同一权重先对照旧配置、全量更新 4 次及 20 次。A1 B0 先做无 AMP 的 ANN、S-HIM 和 FullySNN RMA 适配版。锁定速度分布和训练预算，保存 2000 与 5000 轮。先看平地是否稳定，再看 14 cm 的首次受阻和后续重撞。两组都过不了平地，优先检查复位、关节顺序、历史填充、力矩限幅和仿真迁移。</li>
+<li><strong>再隔离 AMP。</strong> 给 ANN、S-HIM 各补开 AMP 的训练，比较各自的变化。保持演员本体历史、特权侧 187 点高程，部署不输入接触真值。初筛用一个种子，结论至少用 3 个配对训练种子复核。</li>
+<li><strong>最后做机制实验。</strong> 先对齐估计器训练和小 ANN，再试逐腿支路。在 14 cm 有改善、12 cm 保持稳定、平地误触受控后，再上 16 cm。统一报告失败、负结果和带支路的完整推理开销。</li>
+</ol>
+<p><strong>给开题答辩的一句话</strong>　我们已经找到了可重复的失败场景。现在要验证的是，机器人能否在平时省算力，在脚受阻之后及时改变下一步，而且这种改变是否真的来自脉冲动力学。</p>
+<p><a href="#protocol">实验协议和验收清单</a> · <a href="../../artifacts/shim-reflex-1212/scores.csv">逐条件结果</a> · <a href="../../artifacts/shim-reflex-1212/speed_energy.csv">速度和理论开销</a> · <a href="../../artifacts/shim-reflex-1212/candidates.csv">早期四组命令（旧预算）</a> · <a href="../../artifacts/shim-reflex-1212/evidence.zip">原始记录及复现实验脚本</a></p><section id="cost"><h1>Go2 B0 训练耗时与显存排查</h1>
+<p>2026 年 12 月 12 日 · <a href="#top">返回研究主线</a> · <a href="#budget">数据覆盖审计</a></p>
+<p><strong>整轮慢，主要慢在训练网络。显存高，主要高在重复保存轨迹。</strong> 我把轨迹改为按步写入同一块连续显存。全量 S-HIM 进程最高读数从 10150 MiB 降到 6440 MiB。五轮训练的实测指标和断点张量一致。S-HIM 仍比 ANN 训练慢，下面把两件事分开说明。</p>
+<h2>1　同一张 RTX 5060 Ti 上的实测</h2>
+<p>Go2，Isaac Lab，4096 个并行环境，每轮 100 步。两种方法各自从 B0 第 2000 轮权重开始，种子 1，均开启同一运动参考数据的 AMP。每组独占训练时段，启动独立进程，续训 5 轮。计时取第 2 至 5 轮均值，显存取五轮内最高值，进程显存另按 PID 从启动至退出采样。未向原实验目录写入训练结果。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>运行方式</th>
+<th style="text-align: right;">整轮秒数</th>
+<th style="text-align: right;">PyTorch 活跃峰值 MiB</th>
+<th style="text-align: right;">PyTorch 保留峰值 MiB</th>
+<th style="text-align: right;">进程最高读数 MiB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ANN，估计器全量五遍</td>
+<td style="text-align: right;">6.22</td>
+<td style="text-align: right;">3835</td>
+<td style="text-align: right;">4480</td>
+<td style="text-align: right;">8902</td>
+</tr>
+<tr>
+<td>S-HIM，改前全量一遍</td>
+<td style="text-align: right;">10.61</td>
+<td style="text-align: right;">5108</td>
+<td style="text-align: right;">5726</td>
+<td style="text-align: right;">10150</td>
+</tr>
+<tr>
+<td>S-HIM，复用缓冲全量一遍</td>
+<td style="text-align: right;">10.25</td>
+<td style="text-align: right;">1930</td>
+<td style="text-align: right;">2016</td>
+<td style="text-align: right;">6440</td>
+</tr>
+<tr>
+<td>S-HIM，复用缓冲全量五遍</td>
+<td style="text-align: right;">16.70</td>
+<td style="text-align: right;">1929</td>
+<td style="text-align: right;">2016</td>
+<td style="text-align: right;">6440</td>
+</tr>
+</tbody>
+</table></div>
+<p>单遍对照显存节省 3710 MiB，约 3.62 GiB，降幅 36.6%。复用后的单遍版本比本次 ANN 低约 27.7%。整轮耗时仍高约 65%。四轮计时不足以判定几百毫秒差异可重复，更不宜把小幅提速全归功于换缓冲。两种方法的训练器、学习率计划、课程进度和策略经历有差异，训练条件相近，不能当作只改变神经元的实验。</p>
+<p><strong>历史数据也能印证。</strong> 对两个旧训练日志各取第 1 至 2000 轮，ANN 平均 6.54 秒，旧版仅抽 2% 的 S-HIM 已经达到 9.41 秒，累计约 3.63 与 5.23 小时。监督脚本在非零轮的 9 次与 10 次整卡采样分别为 8947 与 10242 MiB。整卡数字包含桌面及其他进程，不与本次按 PID 的读数相减。</p>
+<h2>2　时间花在了哪里</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>每轮秒数</th>
+<th style="text-align: right;">ANN</th>
+<th style="text-align: right;">S-HIM 改前</th>
+<th style="text-align: right;">S-HIM 复用后</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>采集轨迹合计</td>
+<td style="text-align: right;">4.74</td>
+<td style="text-align: right;">5.45</td>
+<td style="text-align: right;">5.22</td>
+</tr>
+<tr>
+<td>其中，执行仿真环境的 step</td>
+<td style="text-align: right;">4.43</td>
+<td style="text-align: right;">4.74</td>
+<td style="text-align: right;">4.52</td>
+</tr>
+<tr>
+<td>其中，计算策略动作和当前状态价值等</td>
+<td style="text-align: right;">0.15</td>
+<td style="text-align: right;">0.54</td>
+<td style="text-align: right;">0.53</td>
+</tr>
+<tr>
+<td>估计器辅助更新</td>
+<td style="text-align: right;">0.25</td>
+<td style="text-align: right;">1.26</td>
+<td style="text-align: right;">1.23</td>
+</tr>
+<tr>
+<td>其余 PPO 更新，含演员和价值网络</td>
+<td style="text-align: right;">1.22</td>
+<td style="text-align: right;">3.88</td>
+<td style="text-align: right;">3.78</td>
+</tr>
+<tr>
+<td>AMP 判别器更新等</td>
+<td style="text-align: right;">0.005</td>
+<td style="text-align: right;">0.007</td>
+<td style="text-align: right;">0.005</td>
+</tr>
+</tbody>
+</table></div>
+<p>标有“其中”的两行都属于采集轨迹，不能再加一次。ANN 的估计器与 PPO 小批次交错执行，表中用 CUDA 事件测出估计器更新区间，从总更新阶段用时扣除，剩下的是近似值。ANN 的特征生成、GAE、重排、日志等开销也会计入相应阶段。AMP 的每步奖励推理在采集中。没有做关闭 AMP 的对照，不能由判别器更新时间推断整个 AMP 的代价。</p>
+<p>以改前全量版本为例，两种方法每轮相差 4.39 秒，其中估计器更新相差约 1.01 秒，PPO 的其余部分相差约 2.65 秒，两者合计约占额外时间的 84%。两条路径都使用同样的物理步长和 187 个特权高程点。</p>
+<p><strong>同样训练五遍的检查。</strong> 在五遍组和 ANN 中，估计器均处理 2048000 条次、做 20 次参数更新。S-HIM 复用缓冲后整轮为 16.70 秒，约为 ANN 的 2.68 倍。其中 5.81 秒用于采样、7.01 秒用于估计器、3.86 秒用于 PPO。相比 S-HIM 的单遍版本，额外 6.45 秒里约 5.78 秒来自重复训练估计器。反传计算按批释放，所以显存不需要乘以五。损失函数、归一化、学习率与两种训练器的更新顺序仍有差异。</p>
+<h3>同一张卡上，为什么脉冲网络反而更慢</h3>
+<ul>
+<li><strong>时间展开。</strong> ANN 历史编码器把 6 帧拼接后做一次多层映射。GRSN 用两层递归单元，逐帧更新状态。随后脉冲演员还要在一次决策里处理 8 个内部微步，隐藏层有上一步到下一步的反馈。这些微步不增加物理采样频率。</li>
+<li><strong>硬件执行方式。</strong> 当前 <a href="../../graduation/snn/population_actor.py#L102">LIF 演员</a> 和 <a href="../../graduation/snn/neurons.py#L101">GRSN</a> 在普通 PyTorch 张量上做稠密线性运算。脉冲为零时，对应矩阵运算仍会执行。训练还要保留中间激活并做替代梯度反传。将二值输入按累加运算估算的部署开销，不能直接解释 GPU 训练耗时，更不能等同于实测功耗。</li>
+<li><strong>更新拆分。</strong> 两种策略都做 20 次 PPO 参数更新。ANN 每次处理 102400 条，S-HIM 每次拆成 25 个 4096 条的微批，一轮有 500 次 PPO 反传调用。全量一遍的 S-HIM 估计器额外做 200 个微批反传，最后合并为 4 次参数更新。微批多增加了调度开销，但下表也显示，扩大微批有显存代价。</li>
+<li><strong>参数量不解释这个现象。</strong> 两份权重中模型张量本身约为 ANN 2.08 MiB、S-HIM 1.75 MiB，显存大头是轨迹、反传激活和仿真。</li>
+</ul>
+<h3>独立测算内部微步与反馈</h3>
+<p>用相同形状的 4096 条固定合成输入加载真实权重。每组预热后测 5 组，每组 20 次，报告单次耗时中位数。训练列包含前向和对简单平方均值损失的反向，不含环境、优化器更新和完整 PPO。这里改变结构仅作定位，未改训练任务、权重或正式控制策略。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>模块</th>
+<th style="text-align: right;">仅前向 ms</th>
+<th style="text-align: right;">前向加反向 ms</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ANN 演员</td>
+<td style="text-align: right;">0.45</td>
+<td style="text-align: right;">0.82</td>
+</tr>
+<tr>
+<td>8 微步，开启反馈</td>
+<td style="text-align: right;">2.64</td>
+<td style="text-align: right;">5.67</td>
+</tr>
+<tr>
+<td>8 微步，关闭反馈</td>
+<td style="text-align: right;">1.89</td>
+<td style="text-align: right;">3.90</td>
+</tr>
+<tr>
+<td>4 微步，开启反馈</td>
+<td style="text-align: right;">1.25</td>
+<td style="text-align: right;">2.78</td>
+</tr>
+<tr>
+<td>4 微步，关闭反馈</td>
+<td style="text-align: right;">0.93</td>
+<td style="text-align: right;">2.00</td>
+</tr>
+<tr>
+<td>ANN 历史编码器</td>
+<td style="text-align: right;">0.13</td>
+<td style="text-align: right;">0.34</td>
+</tr>
+<tr>
+<td>S-HIM 历史编码器与读出</td>
+<td style="text-align: right;">1.75</td>
+<td style="text-align: right;">4.70</td>
+</tr>
+</tbody>
+</table></div>
+<p>反馈和微步对开销有实质影响，但关闭反馈、减少微步都会改变网络函数。单看这些耗时不能断言换结构后还能保持爬楼表现。</p>
+<h3>简单扩大 PPO 微批有没有用</h3>
+<p>用相同 B0 S-HIM 断点和同一组合成输入，每次恢复优化器，固定 102400 条和一次更新，五次计时取中位数。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align: right;">微批大小</th>
+<th style="text-align: right;">一次 PPO 更新 ms</th>
+<th style="text-align: right;">额外峰值 MiB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">4096</td>
+<td style="text-align: right;">188</td>
+<td style="text-align: right;">186</td>
+</tr>
+<tr>
+<td style="text-align: right;">8192</td>
+<td style="text-align: right;">186</td>
+<td style="text-align: right;">367</td>
+</tr>
+<tr>
+<td style="text-align: right;">12800</td>
+<td style="text-align: right;">200</td>
+<td style="text-align: right;">574</td>
+</tr>
+<tr>
+<td style="text-align: right;">20480</td>
+<td style="text-align: right;">218</td>
+<td style="text-align: right;">899</td>
+</tr>
+<tr>
+<td style="text-align: right;">25600</td>
+<td style="text-align: right;">236</td>
+<td style="text-align: right;">1128</td>
+</tr>
+<tr>
+<td style="text-align: right;">51200</td>
+<td style="text-align: right;">253</td>
+<td style="text-align: right;">2222</td>
+</tr>
+</tbody>
+</table></div>
+<p>8192 只快约 1%，额外活跃显存近乎加倍。更大的反而更慢。保留 4096。下一步值得单独测试同精度算子融合，计时应排除首次编译，复核输出、梯度、动作 KL 和整轮时间。</p>
+<h2>3　显存为什么能降这么多</h2>
+<p>原来每个控制步都复制观测、特权信息、动作、奖励和下一状态等数据，追加到列表。轮末再拼成连续张量。第二轮开始时，上轮的变量还可能引用旧张量，拼接期间会同时有旧轨迹、当前逐帧列表和当前拼接结果。诊断时的历史和标签切片也可能延长底层张量的存活时间。单份约为 409600 × (786 × 4 + 1) 字节，即 1228.5 MiB，此外每份演员输入还有约 100 MiB。实测最高点就在拼接阶段。</p>
+<p>现在 <a href="../../graduation/experiments/blind.py#L104">store_rollout_step</a> 按字段首次分配整轮张量，按时间槽直接复制。在完成学习后复用相同的存储。演员输入同样写入连续缓存。保留全部 238 维特权观测和下一状态，未改任何高程、历史、神经元、数值精度、样本选择、参数更新次数或控制周期。该缓冲由通用训练器中非原生 HIM 的分支共享，ANN 沿用其自带存储。</p>
+<p><strong>验收。</strong> 比较两次全量单遍实训，排除输出目录和计时，五轮验证记录相等。递归比对两份断点，232 个张量逐值相等，含网络、优化器、判别器及课程状态。另测两轮原始张量被复写、布尔终止位、非连续广播张量等情况，保留结果和原先逐帧复制再拼接一致。</p>
+<h2>4　复核方法</h2>
+<p>阶段起止用 CUDA 同步及墙钟计时。内层用 CUDA 事件，存在排队和主机等待，不能当作纯算子耗时。PyTorch 活跃峰值只含活跃张量，保留峰值包含缓存，两者不能相加。进程显存使用 nvidia-smi 的 compute-apps 接口按 PID 定期读取，采样间隔约 0.25 秒加查询时间，短峰值可能漏掉。Isaac Sim、PhysX 与 CUDA 上下文的占用也在进程读数中。</p>
+<p><a href="../../artifacts/shim-reflex-1212/training-cost.csv">汇总 CSV</a> · <a href="../../artifacts/shim-reflex-1212/training-cost.zip">原始阶段计时、显存读数、命令、校验及复核脚本</a></p>
+<p>数据包不含模型。保留原始断点相对路径，在总仓独立副本复核。独立仓 S-HIM 提交 <code>5aabaf4</code> 和 <code>eb94064</code> 分别对应改前和复用版。包中的 <code>replay-old.patch</code> 用于从总仓复用版临时还原原始训练函数，只有独立复核副本需要应用。解压后复跑须另选空输出目录，阶段记录按行追加。</p></section>
+<section id="budget"><h1>为什么 S-HIM 的估计器只学了 2% 的数据</h1>
+<p>2026 年 12 月 12 日 · Go2 B0 第 2000 轮的训练审计与单轮对照 · <a href="#top">研究主线</a> · <a href="#protocol">实验协议</a></p>
+<p><strong>更新｜正式训练已改成默认全量。</strong> 原先的 8192 条上限现在仅用于复现旧对照。A1 和 Go2 共用新的训练循环。原 Go2 B0 第 2000 轮权重未记录抽样预算，直接续训也走新默认。若断点已保存自定义预算，续训会恢复原选择。要明确切回新默认，传 <code>--aux-samples 0 --aux-epochs 1</code>，省略手动累积参数。</p>
+<h2>实际训练验证</h2>
+<p>使用同一个 Go2 B0 断点、相同采样种子和 AMP，各续训五轮，保留每轮 4096×100 的原规模。每组都跑了环境交互、估计器、PPO、AMP 及第 5 轮归一化统计校准。核对过初始采样的奖励、重置数及速度跟踪误差。更新后轨迹会自然分开。以下为单种子的短期工程检查。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>训练方式</th>
+<th style="text-align: right;">每轮窗口覆盖</th>
+<th style="text-align: right;">每轮训练条次</th>
+<th style="text-align: right;">每轮更新</th>
+<th style="text-align: right;">平均整轮耗时</th>
+<th style="text-align: right;">估计器引起的动作 KL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>旧抽样</td>
+<td style="text-align: right;">2%</td>
+<td style="text-align: right;">8192</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">9.10 秒</td>
+<td style="text-align: right;">0.145</td>
+</tr>
+<tr>
+<td>新默认，全量一次</td>
+<td style="text-align: right;">100%</td>
+<td style="text-align: right;">409600</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">10.44 秒</td>
+<td style="text-align: right;">0.149</td>
+</tr>
+<tr>
+<td>全量五次</td>
+<td style="text-align: right;">100%</td>
+<td style="text-align: right;">2048000</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">15.74 秒</td>
+<td style="text-align: right;">0.282</td>
+</tr>
+</tbody>
+</table></div>
+<p>五轮后，下面三个分支的 Adam 状态分别新增 20、20、100 次估计器更新。PPO 都新增 100 次，AMP 判别器都新增 10 次。自动分组按实际数据量工作，每遍最多四组。本次每组 102400 条，分成 50 个 2048 条的微批，各自计算梯度并按实际条数加权，整组只更新一次。单元测试逐一计数 409600 个编号，核对每条恰好进入一遍或五遍，另测不能整除和仅 160 条的小规模情形。</p>
+<p><strong>为何默认只学一遍？</strong> 全量一遍已覆盖所有窗口，整轮仅多约 1.35 秒。全量五遍在计数上匹配原生 ANN，但动作漂移明显增大，训练耗时也更高。新训加 <code>--aux-epochs 5</code> 即可测试五遍。要从自定义断点改成此组，用 <code>--aux-samples 0 --aux-epochs 5</code>。旧对照请显式传 <code>--aux-samples 8192 --aux-epochs 1 --aux-accumulation 1</code>。</p>
+<h3>用同一批未训练轨迹复核</h3>
+<p>用初始策略采集另一批轨迹，采样种子 73，预走两秒后取 409600 条，其中上楼地形列 122900 条，含近期疑似受阻信号 18276 条。各策略接收完全相同的六帧历史，三轴速度估计 RMSE 单位为 m/s。这里评估固定数据上的预测能力。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>权重</th>
+<th style="text-align: right;">全部</th>
+<th style="text-align: right;">上楼地形列</th>
+<th style="text-align: right;">受阻附近</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第 2000 轮原始权重</td>
+<td style="text-align: right;">0.167665</td>
+<td style="text-align: right;">0.155187</td>
+<td style="text-align: right;">0.179257</td>
+</tr>
+<tr>
+<td>旧抽样再训 5 轮</td>
+<td style="text-align: right;">0.168207</td>
+<td style="text-align: right;">0.156674</td>
+<td style="text-align: right;">0.185282</td>
+</tr>
+<tr>
+<td>全量一遍再训 5 轮</td>
+<td style="text-align: right;">0.169502</td>
+<td style="text-align: right;">0.157619</td>
+<td style="text-align: right;">0.186320</td>
+</tr>
+<tr>
+<td>全量五遍再训 5 轮</td>
+<td style="text-align: right;">0.167896</td>
+<td style="text-align: right;">0.154979</td>
+<td style="text-align: right;">0.179389</td>
+</tr>
+</tbody>
+</table></div>
+<p>没有使用这些样本更新参数。单次短期续训无法证明收敛速度或爬楼能力发生变化。现有 <a href="../../artifacts/shim-reflex-1212/estimator-plan.csv">12 条历史候选命令</a> 中 <code>full20</code> 的 A1 行指定了每次累积 10 批，属于额外干预，不代表当前默认。</p>
+<p><a href="../../artifacts/shim-reflex-1212/estimator-live.csv">三组实训汇总</a> · <a href="../../artifacts/shim-reflex-1212/estimator-live.zip">实际命令、验证日志、评估与核对脚本</a></p>
+<p><strong>这个问题足以影响论文里对 ANN 和 SNN 的归因。</strong> 旧训练同时改变了网络、抽样量、重复遍数和更新次数。旧权重仍然适合寻找失败案例。用它们证明“脉冲网络表达不了上楼所需的信息”，证据不够。</p>
+<h2>1　限制是怎样加进来的</h2>
+<p>机器人每走一步，估计器都根据最近六帧的本体感觉，推测机身速度和隐藏状态，再把结果交给动作网络。<strong>用模型做出一次判断，和用这次经历教模型纠错，是两件事。</strong></p>
+<ul>
+<li>一轮有 4096 台并行机器人，每台走 100 步，得到 409600 个历史窗口和对应的下一时刻标签。PPO 可以用整轮数据。S-HIM 在 <a href="../../graduation/methods/s_him/policy.py#L125">演员输入</a> 里通过 <code>torch.no_grad()</code> 切断了回传，PPO 学到的奖励信号不会沿这条路改估计器的权重。估计器另靠速度回归与原型匹配任务学习。</li>
+<li>总仓提交 <code>0b4def6</code>（2026-11-28）把原来“打乱全部窗口，每 512 条更新一次”改成“启用 <code>paper_training</code> 时只留前 8192 条，每 2048 条更新一次”。<a href="../../graduation/legacy/s_him/s_him_rough_cmdcur_config.py#L114">训练配置</a> 自动开启了这个模式，B0 也继承了它。这里的名称是项目内部开关。未找到论文强制要求 8192 的依据，也没找到提交中选择这个数字的说明。</li>
+<li>8192 是固定条数。每轮数据变多时，估计器的学习量不会跟着增加。<a href="../../runs/s-him-long/b0_round/supervise_b0.py#L261">原调度器</a> 小测只有 8×20 共 160 条，会全部使用，放大到正式规模后只剩 2%。每轮独立打乱，余下 401408 个窗口不会排到下一轮补课。相邻历史有重叠，不能把未抽中一个窗口理解为完全没接触过那几帧。</li>
+<li>ANN 同样通过 <a href="../../third_party/MyHIMLoco/rsl_rl/rsl_rl/modules/him_estimator.py#L60">detach</a> 阻断演员梯度。因此两者的覆盖差距源于辅助训练的调度。ANN 的 <a href="../../third_party/MyHIMLoco/rsl_rl/rsl_rl/algorithms/him_ppo.py#L125">HIMPPO</a> 在每个 PPO 小批次上同步更新估计器。<a href="../../third_party/MyHIMLoco/rsl_rl/rsl_rl/storage/him_rollout_storage.py#L129">采样器</a> 把全量分成四批，重复五遍。S-HIM 的辅助更新独立于 PPO，PPO 的五遍不会自动带上估计器。</li>
+</ul>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>每轮按 409600 条计算</th>
+<th style="text-align: right;">不同窗口</th>
+<th style="text-align: right;">每条遍数</th>
+<th style="text-align: right;">每次更新使用条数</th>
+<th style="text-align: right;">更新次数</th>
+<th style="text-align: right;">累计样本使用次数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>原生 ANN</td>
+<td style="text-align: right;">409600</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">102400</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">2048000</td>
+</tr>
+<tr>
+<td>旧 S-HIM 论文配置</td>
+<td style="text-align: right;">8192</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">2048</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">8192</td>
+</tr>
+<tr>
+<td>只去掉上限</td>
+<td style="text-align: right;">409600</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">2048</td>
+<td style="text-align: right;">200</td>
+<td style="text-align: right;">409600</td>
+</tr>
+<tr>
+<td>全量一次，仍更新四次</td>
+<td style="text-align: right;">409600</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">102400</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">409600</td>
+</tr>
+<tr>
+<td>全量五次，匹配 ANN 计数</td>
+<td style="text-align: right;">409600</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">102400</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">2048000</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>250 倍等于 50 倍窗口覆盖量乘以 5 倍重复遍数。</strong> 两边更新次数只差 5 倍。2000 轮各有 8.192 亿条环境转移，估计器累计使用分别为 40.96 亿和 1638.4 万条次。环境交互效率、学习数据用量、网络参数更新量要分别报告。总仓可用 <code>git show 0b4def6 -- graduation/experiments/blind.py</code> 查原始差异。</p>
+<p><strong>为什么这种限制会有工程吸引力？</strong> 按旧的 512 条分批方式，在今天的规模上每轮要更新 800 次。压到 4 次既省反向计算，也减少了估计器突然改变动作的机会。后面的实验可以检验这两种影响，不能据此推断当时开发者的主观动机。没有证据表明 Isaac Lab、AMP 奖励或脉冲神经元要求这样抽样。</p>
+<h2>2　先看上楼时漏了什么</h2>
+<p>我用同一份 Go2 B0 第 2000 轮权重重新采样三次。在上楼地形列中，只要有一脚的水平合力至少 5 N，且超过竖直分力绝对值的 5 倍，就标为一次疑似受阻信号。这沿用项目 <a href="../../third_party/MyHIMLoco/isaaclab_migration/himloco_lab/logic.py#L628">stumble</a> 的方向判据并加了力下限。标记来自仿真器，只用于审计和离线抽样。</p>
+<p>看从信号出现当帧开始的 6 个历史窗口，只要有一个被选中，就算估计器有机会从这次经历中学习。期间连续信号合并，再次计数前要连续 6 帧没有信号。剔除采样块末尾凑不满六帧的起点，复位清空记录。这一判据可以漏掉 20 ms 之间的短碰撞，也可能包含其他横向接触。它不能替代逐物理子步、带立面法向和足别的碰阶标签。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>每轮抽样</th>
+<th style="text-align: right;">三次合计命中次数</th>
+<th style="text-align: right;">事件覆盖率</th>
+<th style="text-align: right;">含近期受阻信号的入选窗口</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>8192 条，随机 2%</td>
+<td style="text-align: right;">432 / 3867</td>
+<td style="text-align: right;">11.2%</td>
+<td style="text-align: right;">975</td>
+</tr>
+<tr>
+<td>40960 条，随机 10%</td>
+<td style="text-align: right;">1845 / 3867</td>
+<td style="text-align: right;">47.7%</td>
+<td style="text-align: right;">5170</td>
+</tr>
+<tr>
+<td>409600 条，全量</td>
+<td style="text-align: right;">3867 / 3867</td>
+<td style="text-align: right;">100%</td>
+<td style="text-align: right;">52137</td>
+</tr>
+</tbody>
+</table></div>
+<p>一次受阻最多有六个连续机会。按独立近似，六个机会全没抽中的概率约为 0.98⁶，即 88.6%，与实测的 88.8% 接近。<strong>均匀抽样并没有专门排斥碰阶，但一个短事件很难被保留下来。</strong> 把已经选中的 8192 条重学五遍，漏掉的那些事件依然一次都学不到。上述数字来自新采样，不能倒推历史 2000 轮实际漏了多少次。</p>
+<h2>3　同一份数据，多看与多更新各有什么影响</h2>
+<p>每次先运行 100 个控制周期，再采 409600 条训练样本。另行复位，同样预走 100 步，再采 131072 条验证样本。每种方案从相同估计器参数、Adam 动量和抽样顺序出发，只更新一轮估计器，冻结演员，不执行 PPO、判别器更新或总体统计校准。表中给三次采样的等权均值。它们共用同一训练权重和地形分布，不能当作三次独立训练。</p>
+<p>两个误差都是下一时刻机身三轴线速度估计的 RMSE，单位 m/s。受阻列限定在上楼地形中最近六帧出现过信号的验证窗口，合计 13210 个。动作 KL 衡量冻结演员后，单改估计器让动作分布移动了多少。它没有成功率单位。时间只计辅助优化，包含 GPU 同步，排除采样、PPO 和验证。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>做法</th>
+<th style="text-align: right;">更新次数</th>
+<th style="text-align: right;">总体误差</th>
+<th style="text-align: right;">受阻附近误差</th>
+<th style="text-align: right;">动作 KL</th>
+<th style="text-align: right;">辅助用时 / 秒</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>更新前</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0.167804</td>
+<td style="text-align: right;">0.182256</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td>随机 2%，一遍</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">0.167399</td>
+<td style="text-align: right;">0.182268</td>
+<td style="text-align: right;">0.130</td>
+<td style="text-align: right;">0.034</td>
+</tr>
+<tr>
+<td>随机 10%，一遍</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">0.167396</td>
+<td style="text-align: right;">0.182068</td>
+<td style="text-align: right;">0.129</td>
+<td style="text-align: right;">0.140</td>
+</tr>
+<tr>
+<td>全量一遍</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">0.167376</td>
+<td style="text-align: right;">0.182210</td>
+<td style="text-align: right;">0.129</td>
+<td style="text-align: right;">1.565</td>
+</tr>
+<tr>
+<td>随机 2%，同一批五遍</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">0.167420</td>
+<td style="text-align: right;">0.185311</td>
+<td style="text-align: right;">0.197</td>
+<td style="text-align: right;">0.186</td>
+</tr>
+<tr>
+<td>随机 10%，一遍</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">0.167231</td>
+<td style="text-align: right;">0.185387</td>
+<td style="text-align: right;">0.196</td>
+<td style="text-align: right;">0.188</td>
+</tr>
+<tr>
+<td>全量一遍</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">0.167024</td>
+<td style="text-align: right;">0.185138</td>
+<td style="text-align: right;">0.201</td>
+<td style="text-align: right;">1.567</td>
+</tr>
+<tr>
+<td>全量一遍，学习率降至 1/5</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">0.167478</td>
+<td style="text-align: right;">0.182514</td>
+<td style="text-align: right;">0.146</td>
+<td style="text-align: right;">1.631</td>
+</tr>
+<tr>
+<td>全量一遍，直接取消上限</td>
+<td style="text-align: right;">200</td>
+<td style="text-align: right;">0.166843</td>
+<td style="text-align: right;">0.188238</td>
+<td style="text-align: right;">0.304</td>
+<td style="text-align: right;">1.816</td>
+</tr>
+<tr>
+<td>全量五遍，匹配 ANN 计数</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">0.167174</td>
+<td style="text-align: right;">0.185398</td>
+<td style="text-align: right;">0.201</td>
+<td style="text-align: right;">7.833</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>第一个发现是覆盖率高不代表单轮就能学得更好。</strong> 保持 4 次更新，覆盖率从 2% 到 100%，总体误差只差 0.000023 m/s。三次采样中的差异有正有负。单轮效应很小，长期从零开始学的表现仍然未知。</p>
+<p><strong>第二个发现与上楼直接相关。</strong> 全量由 4 次改到 20 次，三批数据都是总体误差更低、受阻附近误差更高。受阻窗口仅占本次验证集的约 3.4%，整体均方误差很容易由其他状态主导。直接放开限制做 200 次，受阻附近误差和动作漂移更大。速度只是估计器的一项输出，还须检查 16 维隐变量及动作是否有用。这里没有测出楼梯通过率的变化。</p>
+<p><strong>第三个发现是计算与稳定性要分开。</strong> 保持 2048 条微批、逐批反传，九组更新额外占用的 PyTorch 活跃张量显存均值约 91 MiB，未见全量必须一次性进显存的限制。这个数不含常驻仿真器与缓存。历史 B0 第 1901 至 2000 轮平均约 9.30 秒一轮，全量五遍单独就需约 7.83 秒，耗时值得考虑，不能直接换算成端到端训练时长。</p>
+<p>B0 在 <a href="../../graduation/experiments/blind.py#L750">PPO 更新</a> 复用采样时缓存的估计特征，估计器更新后的信息要到下一轮控制时才进入新动作。PPO 裁剪不能直接限制这部分变化。历史末 100 轮的 10 次诊断中，辅助更新 KL 均值 0.128。同期 PPO 日志 KL 均值 0.072，测量时点与样本不同，两者不能相加。这里的 KL 使用相同的对角高斯标准差，逐样本计算各动作均值变化除以标准差后的平方和，再乘 0.5。</p>
+<p>未预走就采样时，另一组首轮验证误差达到 0.255244 m/s。起步和稳定行走的样本构成会明显改变绝对数字。主表排除了每次初始的两秒，保留了采样中自然发生的复位。</p>
+<h2>4　花同样的预算，换一批数据行不行</h2>
+<p>把每轮数据量固定在 8192 条、更新 4 次。先随机排列，在每个合格事件的六个窗口里选出排位最靠前的一个。若它原本没被抽中，就随机替掉一个无需保留的条目。另加一组直接将一半预算给受阻附近的窗口。两组均不重复抽样。除选哪些数据外，其余训练设置不变。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>同预算离线试验</th>
+<th style="text-align: right;">三批命中的事件</th>
+<th style="text-align: right;">总体误差</th>
+<th style="text-align: right;">受阻附近误差</th>
+<th style="text-align: right;">动作 KL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>原来纯随机</td>
+<td style="text-align: right;">432 / 3867</td>
+<td style="text-align: right;">0.167399</td>
+<td style="text-align: right;">0.182268</td>
+<td style="text-align: right;">0.130</td>
+</tr>
+<tr>
+<td>每个合格事件至少留一条</td>
+<td style="text-align: right;">3867 / 3867</td>
+<td style="text-align: right;">0.167576</td>
+<td style="text-align: right;">0.181729</td>
+<td style="text-align: right;">0.128</td>
+</tr>
+<tr>
+<td>一半预算给受阻附近</td>
+<td style="text-align: right;">3061 / 3867</td>
+<td style="text-align: right;">0.167989</td>
+<td style="text-align: right;">0.181426</td>
+<td style="text-align: right;">0.126</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>有一点帮助，也有代价。</strong> 至少留一条让三批受阻窗口的误差都下降了，均值下降约 0.00054 m/s，整体误差增加约 0.00018 m/s。变化很小。受阻附近连续帧多，按帧超采样容易把预算集中在少数长时间受阻的经历上。这个试验使用了训练侧的接触力，属于额外的数据选择规则。它仅在离线脚本中运行，未设为训练默认，也不作为神经元优劣的证据。</p>
+<h2>5　下一轮先做什么</h2>
+<p><strong>先保留旧对照，检查全量能否稳定，再定正式基线。</strong> <a href="../../artifacts/shim-reflex-1212/estimator-plan.csv">命令表</a> 中 12 行均已用项目 CLI 解析。含 3 条 Go2 主试验、3 条可选诊断、6 条有前提的 A1 命令。没有启动这些长程训练。每行输出各自独立，FullySNN 的两阶段需要按顺序执行。</p>
+<ol>
+<li><strong>Go2 用同一份 B0 权重做短期分叉。</strong> 先跑旧配置、全量 4 次、全量 20 次，各续训 100 轮。冻结 AMP 的配置、指令课程规则、地形和种子。各分支都重新启动仿真，不能保证轨迹完全相同。第 0、50、100 轮对照平地跟踪、5 / 6.5 / 8.5 cm 楼梯通过率、受阻后 400 ms 同足同阶重撞率及 800 ms 重新承重率，另看逐轮动作 KL 和复位次数。重撞和承重需沿用逐物理子步的评测定义，训练日志不能直接替代。</li>
+<li><strong>按结果决定改动。</strong> 全量 4 次和 20 次若出现不同的恢复表现，先排查更新幅度。若 20 次漂移明显、复位增加，补每步学习率 0.00006 的组。若 4 次与旧组接近，补 10% 20 次确认边际收益。正式讨论样本预算时保留全量 5 遍、20 次的匹配组。事件保留法若进入训练，需两边同样可用，单列为一种训练干预。</li>
+<li><strong>A1 从头训练，先关 AMP。</strong> 用原生 HIMLoco ANN、S-HIM、FullySNN RMA 适配版做系统比较，保留 PPO-MLP 作为普通参考。命令表中的 S-HIM 先写成全量 20 次候选，若短测不稳定需同时修订开和关 AMP 两组。再给 ANN 与 S-HIM 各补同设置的 AMP 组。A1 用 12 / 14 / 16 cm，单级、十级分开，起身 42 cm。重复 3 个配对训练种子。Go2 只做诊断，不能把结果拼入 A1 成绩。</li>
+<li><strong>最后检验表达差异。</strong> 同训练器下把连续历史编码器与 GRSN、连续演员与脉冲演员交叉组合。相同数据上分开看三轴速度、隐变量对碰撞腿与步态相位的可读性、下个动作的改变、最后是否恢复。再用带连续记忆的对照检验脉冲阈值和复位。统一辅助损失、温度、归约、学习率、微批统计、更新顺序和样本预算后，才讨论神经元的因果贡献。</li>
+</ol>
+<h3>已实现的开关和验收</h3>
+<p>在正式 S-HIM 配置下每个微批 2048 条。<code>--aux-samples</code> 控制每轮抽取的不同窗口数，0 表示全量。<code>--aux-epochs</code> 控制同一批学几遍。<code>--aux-accumulation</code> 控制累计几个微批的梯度再更新一次。手动指定累积数时，每一遍的更新数等于抽中条数除以单次更新容纳条数，再向上取整。最后一组按实际样本数加权。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>每轮配置</th>
+<th style="text-align: right;">samples</th>
+<th style="text-align: right;">epochs</th>
+<th style="text-align: right;">accumulation</th>
+<th style="text-align: right;">更新次数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>旧对照</td>
+<td style="text-align: right;">8192</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">4</td>
+</tr>
+<tr>
+<td>全量，固定更新次数</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">50</td>
+<td style="text-align: right;">4</td>
+</tr>
+<tr>
+<td>全量，匹配 ANN 更新次数</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">20</td>
+</tr>
+<tr>
+<td>全量，匹配 ANN 次数和遍数</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">50</td>
+<td style="text-align: right;">20</td>
+</tr>
+</tbody>
+</table></div>
+<p>这三项在 <a href="../../scripts/bench_blind.py#L101">命令行</a> 和 <a href="../../graduation/experiments/blind.py#L47">辅助更新</a> 已接通。正式新训全量一遍，默认自动均分为最多四组。显式指定抽样条数会重置继承的累积设置，可同时指定新的累积数。显式指定辅助学习率也能覆盖断点中的 Adam 学习率。对未启用论文模式的旧小规模路径，微批仍为 512 条，默认全量一遍。梯度累积时，CaRe-BN 和 Sinkhorn 在各自微批内计算统计量，无法保证与 102400 条整批计算得到相同梯度。</p>
+<ul>
+<li>[x] S-HIM 与 ANN 日志记录 <code>aux_unique_samples</code>、<code>aux_sample_fraction</code>、<code>aux_sample_visits</code>、<code>aux_optimizer_steps</code> 和辅助学习率。ANN 按上游实际的整除分批规则计算。</li>
+<li>[x] 真实 Isaac Lab Go2 小规模训练及续训通过。每轮 256×40 条，学习两遍、累计两批，两轮分别记录 10240 个窗口、20480 条次、6 次更新。续训显式学习率 0.00006 生效。</li>
+<li>[ ] 完成 Go2 百轮闭环分叉和 A1 从头训练。当前数据无法回答长期欠训练程度，更不能把单轮误差变化换算成上楼成功率。</li>
+</ul>
+<h2>6　FullySNN 需要单列为外部脉冲基线</h2>
+<p>早期 <a href="../../artifacts/verified/fully-snn-adaptation/validation.json">适应记录</a> 只有 8 个环境、8 步、1 轮。<a href="../../artifacts/verified/fully-snn-eval/validation.json">评测记录</a> 载入的是更早的 smoke 权重，没使用那次独立适应的输出。不能当作已复现的论文成绩。</p>
+<p>按 <a href="https://arxiv.org/pdf/2310.05022#page=2">Jiang 等论文图 3</a> 和 <a href="https://github.com/thisisnotahuman/FullySNNforLeggedRobots">作者源码</a>，将 RMA 与 AMP 两条路线分开记录。当前先验证 RMA。第一阶段让策略借助特权环境编码学习动作，第二阶段固定策略，用历史适应模块学习预测该编码。部署只调用历史适应模块和群体编码脉冲演员。计量推理开销时包括连续适应模块，不计训练用的特权编码器和价值网络。</p>
+<p><strong>原版复现与本项目同场比较分两行写。</strong> 作者 <a href="https://github.com/thisisnotahuman/FullySNNforLeggedRobots/blob/a57791b4494452b8836c2a90df6ffe1a828d56f8/RMA/quadruped-robot-master/rl-robotics/legged_gym/legged_gym/envs/base/legged_robot.py#L153-L168">RMA 控制代码</a> 含步态发生器相位和残差动作。本项目使用作者 PopSpikeActor，迁到 Isaac Lab A1 B0，输入 6×45 维本体历史、输出 12 个直接关节目标，50 Hz 控制，187 点高程只在训练特权侧。两阶段建议先试 3750 + 1250 轮，使环境交互总量与 5000 轮对照一致，单列实际策略更新和适应次数。这个分配属于项目实验设计。作者另有 <a href="https://github.com/thisisnotahuman/FullySNNforLeggedRobots/blob/a57791b4494452b8836c2a90df6ffe1a828d56f8/AMP/AMP_for_hardware-main/legged_gym/envs/a1/a1_amp_config.py">A1 AMP 配置</a>。给本项目的 RMA 随手打开 AMP 不能代替那条复现。</p>
+<ul>
+<li>[x] 修复训练时错误访问 critic 的问题。保存训练阶段，拒绝用只有策略阶段的权重做部署评测。单测检查适应期仅更新适应模块，部署动作不读取特权编码器。</li>
+<li>[x] Isaac Lab A1 用 64 个环境、每轮 32 步跑通策略 2 轮和适应 2 轮。载入第二阶段权重，跑通能耗计量、两种楼梯评测入口和 MuJoCo 150 步回放。短测机器人几乎没向前走，这些结果只验证程序衔接。</li>
+<li>[ ] 作者原版独立复现、项目适配版完整训练、同场平地与楼梯成绩、分速度和受阻窗口的推理成本均待完成。未复现前论文表中注明“待测”，不填 0 分。</li>
+</ul>
+<p><a href="../../artifacts/shim-reflex-1212/estimator-runs.csv">每批数据</a> · <a href="../../artifacts/shim-reflex-1212/estimator-means.csv">三批均值与事件合计</a> · <a href="../../artifacts/shim-reflex-1212/estimator-plan.csv">候选命令</a> · <a href="../../artifacts/shim-reflex-1212/estimator-evidence.zip">原始 JSON、脚本及验证记录</a></p>
+<p>数据包不含模型权重。复核时在总仓的独立副本中保留原权重相对路径和项目环境，运行 <code>measurements.txt</code> 中相应命令。脚本对照使用同一 SHA-256 权重，采样种子为 1、2、3，抽样打乱固定为 812。各次重放已核对重合组的误差与动作 KL。均值表中命中次数、附近窗口数和事件总数取合计，时间与误差按三批取均值。覆盖试验的时间不含选样及重排开销。</p></section>
+<section id="protocol"><h1>实验协议与验收清单</h1>
+<p>2026 年 12 月 12 日 · <a href="#top">返回研究主线</a> · 所有拟定阈值均为本项目下一轮的工作约定，未经独立测试。</p>
+<h2>01　先排除评测差异</h2>
+<ul>
+<li><strong>权重。</strong> 以 <a href="../../artifacts/shim-reflex-1212/weights.json">weights.json</a> 中路径、哈希、模型配置和优化器步数为准。A1-ANN 指 Lab Stage 4 参考版 2000 轮，A1-L4 和 A1-D6 均为历史 2000 轮。5000 轮另列。Go2 均为 2000 轮，B0 是默认组，R3 上楼占比 40%，S-HIM R3 关闭层内反馈。R4 无层内反馈，R8 另有显式关节误差。R4 续训时的随机状态不完全可追溯。历史配置和同名任务的当前默认值可能不同。</li>
+<li><strong>同场。</strong> MuJoCo 3.16.0 CPU，控制 50 Hz，物理步长 5 ms，力矩 PD 为 40/1，动作缩放 0.25。指令 (0.6, 0, 0)，无额外航向纠偏。起始 x 为 0 至 24.5 cm，每 3.5 cm 一档，分别配 0 和 0.035 rad 航向。平地没有台阶，平移起点对起步动力学几乎没有扰动。16 个起点用于配对诊断，不做独立样本显著性检验。</li>
+<li><strong>终线。</strong> 最长 800 个控制周期。首阶 x=1.50 m，梯宽 4 m。十级每级节距 0.31 m，机身 x≥5.13 m，四足中心 x&gt;4.29 m 且 z&gt;10h−0.035 m 即通过。单级改用 3 m 长平台，机身 x≥2.50 m、四足 x&gt;1.50 m 且 z&gt;h−0.035 m。平地终线按十级的 x 条件。侧出为 |y|&gt;1.5 m。机身高度减四脚下最低地面高度不足 0.14 m 或机身向上轴在世界竖直方向投影小于 0.3，记失稳。先查失稳、侧出，再判通过。沿用已有回放器的最后子步足位姿，终线没有站稳保持要求。</li>
+<li><strong>接触。</strong> 每 5 ms 读取足与阶梯的碰撞，接触法线 |nx|&gt;0.8 且法向力≥5 N 记撞沿，|nz|&gt;0.9 且法向力≥10 N 连续四个子步记承重。首撞取任一前足首次撞首级。主表 recovery_ms 取这一脚到任意上方踏面达到承重标准的第 4 个采样点与首撞的时间差。未承重保留为空。撞阶脚可能处于支撑期，尚未标注步态相位。这个量包含力学及步态时间，不能直接称为神经反射时延。</li>
+<li><strong>逐级。</strong> A1 两份 5000 轮权重各重放 12、14、16 cm 的 16 个回合。按脚、阶分别累计承重，足序 FR、FL、RR、RL。每个碰沿事件与同足同级上一次有效接触之间至少有 10 个完整无撞击采样。长时间连续顶住只记一个事件。每个回合记录四足各自最高承重阶数的最小值，以及第二级起同足同阶的最大事件数。这个最小值不要求同时承重，也不要求逐级都踩过。</li>
+<li><strong>场景。</strong> 训练网格是送入 PhysX 前的三角面。B0 中心沿 +x 有 9 个上升边，首个上沿距中心 1.3 m，节距 0.30 m。网格水平分辨率 0.1 m，斜率阈值 0.75，高差严格超过 7.5 cm 才垂直化。本轮同高几何试验保留 MuJoCo 十级箱体并在每级前方添长 10 cm 的三角斜面，射线抽查过首、中、末沿。与训练地形并非逐顶点匹配，斜面组不统计立面事件。现有 Lab 楼梯面板还保留观测噪声和部分延迟、动力学随机化，需另建无扰动场景才可比较引擎差异。</li>
+</ul>
+<h3>两组辅助证据</h3>
+<p>A1 旧协议起身 34 cm，全部为十级直梯。中间检查点上游按零起算循环索引命名，ANN 2000 的优化器是 40020 步，L4/D6 为 40000 步。两份 5000 的主优化器均为 100000 步。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>训练线</th>
+<th style="text-align: right;">6 cm</th>
+<th style="text-align: right;">8 cm</th>
+<th style="text-align: right;">10 cm</th>
+<th style="text-align: right;">12 cm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ANN 1000</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>ANN 2000</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">9</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>ANN 3000</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">3</td>
+</tr>
+<tr>
+<td>ANN 4000</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">3</td>
+</tr>
+<tr>
+<td>ANN 5000</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">9</td>
+<td style="text-align: right;">11</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr>
+<td>L4 2000</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>L4 5000</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">16</td>
+</tr>
+<tr>
+<td>D6 2000</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">14</td>
+<td style="text-align: right;">11</td>
+<td style="text-align: right;">3</td>
+</tr>
+</tbody>
+</table></div>
+<p>Go2 的 16 个开发起点。除单级与斜面两列，其余为十级直梯。不同机型的关节顺序、转矩上限、参考动作库不同。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Go2 检查点</th>
+<th style="text-align: right;">4 cm</th>
+<th style="text-align: right;">5 cm</th>
+<th style="text-align: right;">6 cm</th>
+<th style="text-align: right;">6 cm 单级</th>
+<th style="text-align: right;">6.5 cm</th>
+<th style="text-align: right;">8.5 cm</th>
+<th style="text-align: right;">8.5 cm 斜面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>B0-ANN</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">7</td>
+</tr>
+<tr>
+<td>B0</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">9</td>
+</tr>
+<tr>
+<td>R3-ANN</td>
+<td style="text-align: right;">15</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">16</td>
+</tr>
+<tr>
+<td>R3</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">12</td>
+</tr>
+<tr>
+<td>R4</td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">8</td>
+</tr>
+<tr>
+<td>R8</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">14</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">16</td>
+</tr>
+</tbody>
+</table></div>
+<h2>02　训练时每次只回答一个问题</h2>
+<p><strong>旧方案存档。</strong> <a href="../../artifacts/shim-reflex-1212/candidates.csv">四条候选命令</a> 已实际调用项目 parse_args 核对，未启动模拟器训练。旧表未写明抽样量，用现有代码复现旧的 S-HIM 需追加 --aux-samples 8192 --aux-epochs 1 --aux-accumulation 1。新实验按估计器审计中的命令表和筛选顺序执行。种子 1，4096×100 采样，5000 轮，250 轮存档。按 2000、5000 两个预设时点报告，早期只诊断数值异常，避免按 2000 轮选择胜者。输出目录各自独立。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>训练组</th>
+<th>环境和干预</th>
+<th>解释边界</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ANN 关 AMP</td>
+<td>himloco_a1_b0_reflex_climb</td>
+<td>项目改过奖励和课程后的 ANN 参照</td>
+</tr>
+<tr>
+<td>ANN 开 AMP</td>
+<td>同上，只开 AMP</td>
+<td>这套先验在 ANN 内的净效应</td>
+</tr>
+<tr>
+<td>S-HIM 关 AMP</td>
+<td>s_him_a1_b0_reflex_climb</td>
+<td>项目 S-HIM 参照，关闭内部反馈和额外关节误差</td>
+</tr>
+<tr>
+<td>S-HIM 开 AMP</td>
+<td>同上，只开 AMP</td>
+<td>这套先验在 S-HIM 内的净效应</td>
+</tr>
+</tbody>
+</table></div>
+<p>这轮取 A1 B0 的统一奖励和上楼占比 30%，固定主学习率 8×10⁻⁴，x、y 指令半范围均锁为 1 m/s，避免晋级早晚再改变速度分布。相较旧 B0，横向起始半范围由 0.5 改为 1。演员输入 6×45 维，含当前帧和之前五帧。特权观测为 238 维，含 187 个地形高程点。AMP 开启组固定 a1_procedural_stair_omni、wmp30、系数 0.75，任务奖励加风格奖励。历史 L4 使用 a1_diagonal、joint24、系数 0.6，不能用这四条命令直接重建 L4。</p>
+<p>对每个种子计算两次差值，分别是各自开 AMP 减关 AMP 的通过率、速度误差与后续重撞率，再比较两个差值。若 AMP 只提高预先抬腿高度、降低首撞率，按预防性步态解释。若碰后恢复也变化，再看碰后 0.4 秒的风格奖励、任务奖励与相位。只有发现恢复动作持续被压制时才另做窗口内降低 AMP 权重的单因素试验。优先让无 AMP 组承担机制结论，保留有 AMP 组作为工程结果。</p>
+<p><strong>第二轮需要实现统一训练器。</strong> 同一 critic、PPO 优化器、探索噪声、归一化、动作范围和更新顺序。先离线抽同一批轨迹，用相同速度标签、原型数、温度、归约、优化步和样本比较编码器。8192 条只保留作旧对照。先固定更新次数比较覆盖率，再用全量五遍、20 次更新复核计数匹配条件。保留原生强 ANN，防止只比较被削弱的 ANN。闭环训练允许因策略不同产生不同轨迹，单列实际地形暴露量。不能把不同网络的隐变量按维直接交换。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>历史编码器</th>
+<th>连续 ELU 演员</th>
+<th>脉冲 LIF 演员</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>六帧展平 MLP</td>
+<td>同训练器小 ANN</td>
+<td>只换演员</td>
+</tr>
+<tr>
+<td>两层 GRSN</td>
+<td>只换编码器</td>
+<td>S-HIM</td>
+</tr>
+</tbody>
+</table></div>
+<p>四组共用 3+16 接口和当前本体观测。先按在线参数量近似匹配，再在同一理论开销下画性能曲线。当前 S-HIM 可选 ELU 演员，关闭内部反馈。现有 estimator 的 lif 仍属于脉冲网络，将展平 MLP 接入这套训练器需另行实现。同步保留开题要求的 PPO-MLP、FullySNN 对照，以及粗糙坡、离散起伏、噪声、推扰验证，避免只对一段楼梯优化。</p>
+<h2>03　碰后恢复的最小机制实验</h2>
+<p><strong>实现假设。</strong> 用相同 6 帧本体窗口从旧到新更新逐腿单元，每个真实控制帧更新一次。初版每个窗口从零状态重算，避免跨回合串状态，计入所有重算开销。若另用持续状态版，必须让连续对照也拥有同等记忆，逐环境重置并保证 PPO 回放一致。以目标误差 e、相邻帧误差差分、关节速度及从本体估计的相位为输入。相位可用训练期触地与足速标注辅助学习，推理无真实接触信号。</p>
+<pre><code class="language-text">u = β v_prev + W x
+s = 1[u ≥ θ]
+v = u − θ s
+r = ρ r_prev + s
+Δq = a_max × g(相位、运动意图) × tanh(W_out r)
+</code></pre>
+<p>β 控制旧证据衰减，θ 是触发阈值，软复位减掉已发放的量，ρ 控制修正持续时间。首版可从 40、80 ms 两个时间常数试起，用 exp(−20 ms/τ) 转成每帧衰减率，限幅先设每关节 0.05 rad，换算回动作空间再加到主干输出。以上是工程起点，未拟合生理参数。连续对照用同样状态维度和带泄漏的连续读出，另做平滑阈值且保留复位的版本，分开判断记忆、离散触发和复位的贡献。</p>
+<p><strong>验证步骤。</strong></p>
+<ol>
+<li>用受控突然出现的单阶或中途加高一阶，使触碰前两条轨迹相同。所有策略复用碰前状态、历史、延迟缓冲与随机数。真实接触只作评测或训练标注。按前后腿、摆动早晚、支撑、碰前速度分层，记录策略绕开而没有撞到的回合。</li>
+<li>在相同仿真中比较开启、冻结、延迟一帧、延迟三帧的同一分支。先固定碰前策略，再只干预碰后动作。归零前状态须含神经元记忆。另做同输入、同预算的连续支路训练对照。单靠训练后关掉模块的退化可能包含分布偏移。</li>
+<li>记录三个时刻。第一是物理子步上的碰撞。第二是下一个可决策时刻后，受阻足目标角相对无障碍分支的变化超过同相位平地噪声第 99 百分位，并连续两帧达到条件的首帧。第三是重新越沿且承重。报告碰撞到采样的等待、决策帧数和恢复时间。区分本次摆动抬脚与下一摆重试。未恢复或跌倒的回合留在分母，另报 400、800 ms 内恢复比例。</li>
+<li>局部主指标取每回合第 2 级起首次合格受阻后 400 ms 内同足同阶重撞比例。窗口末还持续顶住的单列，避免把一次长时间顶住误计为好成绩。短于窗口的失败算恢复失败。另报每次受阻后 800 ms 内另一足能否向前一级承重、机身净前进量、支撑腿误触率与完整十级通过率。自然行走比较全部起点，受控碰撞另列相同事件集合。</li>
+</ol>
+<p><strong>本轮同输入探针的边界。</strong> 仅当首次接触楼梯所在的控制帧也发生前足撞首级才采样。原物理状态和同一动作推进一帧，分别有阶和无阶。旧五帧和上一次动作逐值相同。A1 的 ANN2000 与 D6 有 51 例，去重后 29 对。Go2 六种策略合计 477 例，去重后 270 对。网络内替换在相同网络中进行，三关节变化取欧氏范数。物理分叉保留各阶高的重复输入对，因为后续几何不同。所有分叉逐一重放核对，未用 A1 五帧 L4 冒充六帧模型。探针只能解释一个决策对输入的敏感度。完整结果见 <a href="../../artifacts/shim-reflex-1212/responses.csv">responses.csv</a>。</p>
+<h2 id="check">04　下一轮验收清单</h2>
+<p>下列门槛用于提前约定取舍，均为建议值。保留每种子原始数值与配对差，不以单个最好检查点代替整组。三个种子只能提供初步复核，差异不稳定则扩种或收窄结论。</p>
+<ul>
+<li>[ ] 先将平地、12、14、16 cm 单级和十级的几何、指令、起点、复位高度及控制频率冻结。名义条件与随机扰动分开。训练种子先 1，再配对 2、3。候选测试集每档 32 个新起点，x=(i+0.5)×0.015 m，i=0…15，分别配航向 ±0.025 rad。另测 28 和 34 cm 节距。若这些点已用于调参则另留新点。</li>
+<li>[ ] <strong>接近 ANN。</strong> 在共同通过的速度档比较误差，同时报失稳、静止和完成率。建议主速度 0.6 m/s 的 RMSE 比强 ANN 至多高 0.02 m/s，12 cm 十级至少 28/32，预定普通地形平均通过率落后不超过 5 个百分点。0.3、1.0 m/s 单独列出，不能用均值遮掉高速退化。</li>
+<li>[ ] <strong>降低计算成本。</strong> 含历史重放、相位估计与反射支路的理论仿射运算开销低于强 ANN 的 50%，并优于同等表现的小 ANN 才谈脉冲优势。按平地、上楼、受阻窗口分别计量，另报每次完整任务的累计开销、发放率和同硬件 p95 推理时延。硬件节能需要额外实测。</li>
+<li>[ ] <strong>改善恢复。</strong> 14 cm 十级相对同主干无支路提高至少 4/32，12 cm 不下降超过 1/32，16 cm 也报告绝对值。支撑腿误触与平地异常抬脚不增加。对连续泄漏对照若能提前至少 1 个控制帧或降低固定窗口重撞率 10 个百分点，同时改善承重和整梯通过，才继续检验脉冲机制。若只有重撞率改善，不宣称反射更快。</li>
+<li>[ ] <strong>决定结果怎么写。</strong> 若连续支路同样好，结论是相位与短时记忆有效。若支路只提高平地抬脚和首阶规避率，结论是预防性步态改变。若动作更快而整梯没有收益，转查后足推进、支撑转换、侧漂和命令跟踪。若能耗优势由模型宽度解释，则只报告部署方案的实测取舍。</li>
+</ul>
+<h2>05　复核路径</h2>
+<p>数据包中包含本轮脚本、运行元数据、每回合结果、输入历史、逐级事件和汇总表，不含模型权重。在原总仓根目录解包，保持 runs/reflex-study-1212 的层次与原始权重位置。使用独立的结果副本复跑，避免覆盖已有研究记录。候选训练命令只用于将来的新训练。</p>
+<pre><code class="language-bash">export PYTHONDONTWRITEBYTECODE=1
+export PYTHONPATH=.:third_party/MyHIMLoco/rsl_rl:runs/reflex-study-1212
+export OPENBLAS_NUM_THREADS=1
+export OMP_NUM_THREADS=1
+PY=/home/qyw/miniconda3/envs/trackerlab_amp/bin/python
+LAB=/home/qyw/miniconda3/envs/himloco/bin/python
+EXP=runs/reflex-study-1212
+for name in A1-ANN A1-D6 B0-ANN B0 R3-ANN R3 R4 R8
+do
+  &quot;$PY&quot; &quot;$EXP/sweep.py&quot; &quot;$name&quot;
+  &quot;$PY&quot; &quot;$EXP/sweep.py&quot; &quot;$name&quot; --single
+done
+&quot;$PY&quot; &quot;$EXP/probe.py&quot;
+&quot;$PY&quot; &quot;$EXP/branch.py&quot;
+&quot;$PY&quot; &quot;$EXP/extra.py&quot;
+&quot;$PY&quot; &quot;$EXP/reset_test.py&quot;
+for name in A1-5000-ANN A1-L4-5000
+do
+  for height in 12 14 16
+  do
+    &quot;$PY&quot; &quot;$EXP/progression.py&quot; &quot;$name&quot; &quot;$height&quot;
+  done
+done
+&quot;$LAB&quot; &quot;$EXP/mesh_probe.py&quot;
+&quot;$LAB&quot; &quot;$EXP/candidates.py&quot;
+&quot;$PY&quot; &quot;$EXP/aggregate.py&quot;
+</code></pre>
+<p>汇总断言核对每格 16 个起点。与此前同场结果重合的 288 个回合，终止类别、步数和最远 x 均吻合。额外逐级重放的 96 个回合逐条核对原记录，未重复计入样本量。训练采样依据见 <a href="../../graduation/experiments/blind.py#L28">S-HIM 辅助更新</a>、<a href="../../third_party/MyHIMLoco/rsl_rl/rsl_rl/algorithms/him_ppo.py#L125">ANN 估计器更新</a>、<a href="../../graduation/legacy/s_him/s_him_rough_cmdcur_config.py#L347">A1 B0 任务</a>、<a href="../../graduation/evaluation/energy.py">理论开销统计</a> 和 <a href="../../scripts/eval_shim_mujoco.py#L193">MuJoCo 控制器</a>。</p></section></main></body></html>
