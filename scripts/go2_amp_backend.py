@@ -307,6 +307,22 @@ def ascent_mdp(riser):
     return AscentMDP
 
 
+def launch_fraction(requested, previous, motion, same_directory):
+    """Resolve the training-only fraction of full-course resets on ascent retries.
+
+    --- [教学导读] ---
+    六档课程保留各自的晋降记录。额外抽中整程练习的回合从起步平台出发，
+    不修改对应环境的档位。旧断点默认抽样概率为 10%，分支实验必须另存目录。
+    """
+    baseline = previous.get("launch_probe_fraction", .10)
+    value = baseline if requested is None else requested
+    if not 0 <= value < 1 or (motion != "U03" and value != .10):
+        raise ValueError("Only U03 supports experimental launch fractions in [0, 1)")
+    if same_directory and value != baseline:
+        raise ValueError("Change launch sampling only in a separate experiment")
+    return value
+
+
 def train(args, trackerlab, cache, parity):
     """Use the upstream SuperMimic runner and its optimizer checkpoint format."""
     import torch
@@ -342,6 +358,9 @@ def train(args, trackerlab, cache, parity):
         if restored is not None and (restored.shape != (args.num_envs,) or restored.dtype != torch.long or
                                      bool(((restored < 0) | (restored > 5)).any())):
             raise ValueError("Stair start curriculum state is malformed or has a different environment count")
+    args.launch_probe_fraction = launch_fraction(
+        args.launch_probe_fraction, checkpoint["args"] if args.resume else {},
+        Path(args.motion_config).stem, bool(args.resume and Path(args.log_dir).resolve() == Path(args.resume).resolve().parent))
     configured = setup("train", args, trackerlab, Path(args.motion_config), cache, parity, restored_levels=restored)
     app, _, tracking, launch, make_sim = configured
     from trackerTask.supermimic.robots import get_task_cfg
@@ -437,6 +456,7 @@ def training_args(options):
         ckpt_every=options.checkpoint_every, log_every=min(25, steps), amp="bf16", compile=options.compile,
         allow_tf32=True, keep_optimizer_checkpoints=False, dynamics_sha256=digest(options.parity),
         reference_sha256=digest(options.motion_config.with_suffix(".csv")),
+        launch_probe_fraction=options.launch_probe_fraction,
         bootstrap_reference=options.bootstrap_reference, ascent_clearance=options.ascent_clearance, initialization=None)
 
 
@@ -464,6 +484,7 @@ def main():
     sub.add_argument("--seed", type=int, default=1)
     sub.add_argument("--compile", action=argparse.BooleanOptionalAction, default=True)
     sub.add_argument("--gamma", type=float, choices=(.99, .97), default=.99)
+    sub.add_argument("--launch-probe-fraction", type=float)
     sub.add_argument("--ascent-clearance", action="store_true")
     sub.add_argument("--bootstrap-reference", action="store_true")
     sub = commands.choices["rollout"]

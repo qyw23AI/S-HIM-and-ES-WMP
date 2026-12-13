@@ -264,6 +264,7 @@ def make_runtime(motion, legacy, cfg, source_hash, mjcf, expected, *, approach=F
                                       torch.randint(2, (num_envs,), device=sim_cfg.device))
                 self.lesson_starts = torch.searchsorted(library.root_p[:, 0].contiguous(),
                     torch.tensor(START_POSITIONS, device=sim_cfg.device))
+                self.launch_fraction = getattr(training_args, "launch_probe_fraction", .10)
                 self.launch_probe = torch.zeros(num_envs, dtype=torch.bool, device=sim_cfg.device)
                 self.curriculum_finished = 0
                 training_args.stair_curriculum_levels = self.lesson_levels
@@ -303,13 +304,13 @@ def make_runtime(motion, legacy, cfg, source_hash, mjcf, expected, *, approach=F
                     self.contract["first_riser_x_m"] = FIRST_RISER_X
             if self.curriculum:
                 self.contract["stair_curriculum"] = {"start_positions_m": START_POSITIONS,
-                    "goal_x_m": 1.62, "launch_probe_fraction": .10,
+                    "goal_x_m": 1.62, "launch_probe_fraction": self.launch_fraction,
                     "initial_histogram": torch.bincount(self.lesson_levels, minlength=len(START_POSITIONS)).cpu().tolist()}
 
         def _reset(self, env_ids, frame_ids=None, initialize_context=False):
             if self.curriculum and frame_ids is None and len(env_ids):
                 jitter = torch.randint(0, 7, (len(env_ids),), device=self.device)
-                probe = torch.rand(len(env_ids), device=self.device) < .10
+                probe = torch.rand(len(env_ids), device=self.device) < self.launch_fraction
                 self.launch_probe[env_ids] = probe
                 level = torch.where(probe, len(START_POSITIONS) - 1, self.lesson_levels[env_ids])
                 frame_ids = self.lesson_starts[level] + jitter

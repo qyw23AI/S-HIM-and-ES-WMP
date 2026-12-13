@@ -379,3 +379,15 @@ def test_touchdown_anchor_preserves_physics_and_leg_order():
     assert not clip["support"][..., 0].any()
     assert (clip["support"][[0, -1], :, 1] > 8).all()
     np.testing.assert_array_equal(clip["frames"], data["frames"][20:20 + len(clip["frames"])])
+
+
+def test_full_course_sampling_is_bound_to_the_experiment():
+    import pytest
+    from scripts.go2_amp_backend import launch_fraction
+
+    assert launch_fraction(None, {}, "U03", True) == .10
+    assert launch_fraction(.50, {}, "U03", False) == .50
+    assert launch_fraction(None, {"launch_probe_fraction": .50}, "U03", True) == .50
+    for value, motion, same in ((.50, "U03", True), (.50, "U02", False), (1., "U03", False)):
+        with pytest.raises(ValueError):
+            launch_fraction(value, {}, motion, same)
