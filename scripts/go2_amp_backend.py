@@ -149,6 +149,109 @@ def check_probe(reference, tracker, receipt):
         raise SystemExit("Common dynamics parity failed; see the two runtime snapshots and parity receipt")
 
 
+RECIPE = "continuous_flat_v1"
+RUNNER_SHA = "4913202e1694b606c169e5b2d43f16420bb42850d3cab993b66729f0cf4fc5cf"
+
+
+def training_library(library, kin, args, cache):
+    """Bind one translated 20 s flat clip and use interior phases for all future goals.
+
+    --- [教学导读] ---
+    真实轨迹和奖励仍用连续平移的绝对位置。目标只含相对位移和局部速度，因此可映射到
+    第二个周期的同相位，避免首尾差分和未来十帧的静止填充。楼梯不可循环。
+    """
+    from graduation.experiments.go2_amp_rollout import long_flat_library
+
+    path = Path(args.motion_config)
+    if not path.stem.startswith("F"):
+        return library
+    options = argparse.Namespace(motion_config=path, cyclic_flat_goals=False, cache=cache)
+    motion = long_flat_library(library, kin, args.device, options, args.goal_frames, training=True)
+    period = options.period_frames
+    if 2 * period + args.goal_frames >= motion.num_frames:
+        raise ValueError("Insufficient interior gait periods")
+    original = motion.goal
+    motion.goal = lambda f, K: original(period + f % period, K)
+    write_json(cache / "continuous.json", {"period_frames": period, "frames": motion.num_frames,
+        "sha256": digest(cache / "continuous_reference.csv"), "source_sha256": args.reference_sha256})
+    return motion
+
+
+def bootstrap_value(value, frame, end, flat, bound):
+    """Bound only bootstrap estimates and mask finite task endpoints.
+
+    --- [教学导读] ---
+    正向回报上界为每步最大奖励除以 1−γ。对称负界是防发散的工程限幅，
+    保留原始 Critic 拟合梯度。平地时间截断使用同相位价值，楼梯终点无后续回报。
+    真实跌倒和软终止仍由上游生存概率处理。
+    """
+    value = value.clamp(min=-bound, max=bound)
+    return value if flat else value.masked_fill(frame >= end, 0.)
+
+
+def monitor_loss(args, row):
+    """Flag sustained instability and preserve a receipt before early stopping.
+
+    --- [教学导读] ---
+    每个日志窗口统计一次。三次连续超限报警，六次超限或非有限损失触发停止；
+    计数随优化器断点保存，避免跨分段漏报。
+    """
+    import math
+
+    invalid = any(not math.isfinite(row[i]) for i in (3, 4, 5, 6, 8, 10))
+    args.high_loss_windows = args.high_loss_windows + 1 if row[6] > 1000 else 0
+    stop = invalid or args.high_loss_windows >= 6
+    if stop or args.high_loss_windows >= 3:
+        message = {"iteration": row[0], "v_loss": str(row[6]), "nonfinite": invalid,
+                   "windows": args.high_loss_windows, "stop": stop}
+        write_json(Path(args.log_dir) / ("diverged.json" if stop else "warning.json"), message)
+        print("SuperMimic stability alert", message, flush=True)
+    return stop
+
+
+def guarded_runner(cache):
+    """Build a private runner from the verified TrackerLab revision without editing upstream.
+
+    --- [教学导读] ---
+    上游将价值计算封装在训练函数内部。只在本次缓存副本接入边界处理和日志监控，
+    SHA256 或任何插入点不符就拒绝运行，避免无声改变优化流程。
+    """
+    import importlib.util
+    from trackerLab.algorithms.supermimic import runner
+
+    source = Path(runner.__file__)
+    if digest(source) != RUNNER_SHA:
+        raise RuntimeError("Unexpected TrackerLab runner revision")
+    code = source.read_text()
+    changes = [
+        ('    with (Path(args.log_dir) / "motion_library.json")',
+         '    motion = training_library(motion, kin, args, Path(__file__).parent)\n'
+         '    with (Path(args.log_dir) / "motion_library.json")'),
+        ('def value_estimate(x):', 'def value_estimate(x, frame):'),
+        ('value = value.clamp(max=MAX_STEP_REWARD / (1 - args.gamma))',
+         'value = bootstrap_value(value, frame, motion.clip_end[0], flat_task, MAX_STEP_REWARD / (1 - args.gamma))'),
+        ('value_estimate(_critic_input(S, f, xi_n, g))', 'value_estimate(_critic_input(S, f, xi_n, g), f)'),
+        ('V = value_estimate(X)', 'V = value_estimate(X, f_c.view(HZ + 1, B))'),
+        ('                log_f.flush()', '                log_f.flush()\n'
+         '                if monitor_loss(args, row):\n'
+         '                    stop_requested = final_iteration = True'),
+    ]
+    for old, new in changes:
+        if code.count(old) != 1:
+            raise RuntimeError(f"Missing unique runner hook: {old}")
+        code = code.replace(old, new)
+    target = cache / "guarded_runner.py"
+    with target.open("x") as stream:
+        stream.write(code)
+    spec = importlib.util.spec_from_file_location("go2_guarded_runner", target)
+    module = importlib.util.module_from_spec(spec)
+    module.bootstrap_value = bootstrap_value
+    module.training_library = training_library
+    module.monitor_loss = monitor_loss
+    spec.loader.exec_module(module)
+    return module
+
+
 def train(args, trackerlab, cache, parity):
     """Use the upstream SuperMimic runner and its optimizer checkpoint format."""
     import torch
@@ -162,6 +265,9 @@ def train(args, trackerlab, cache, parity):
         verify_checkpoint(checkpoint, args.reference_sha256, args.dynamics_sha256)
         if bool(checkpoint["args"].get("bootstrap_reference")) != args.bootstrap_reference:
             raise ValueError("Policy initialization does not match the resumed checkpoint")
+        if checkpoint["args"].get("recipe") != args.recipe or checkpoint["args"]["gamma"] != args.gamma:
+            raise ValueError("Training recipe or discount changed on resume")
+        args.high_loss_windows = checkpoint["args"]["high_loss_windows"]
         args.initialization = checkpoint["args"].get("initialization")
         restored = checkpoint["args"].get("stair_curriculum_levels")
         if restored is not None and (restored.shape != (args.num_envs,) or restored.dtype != torch.long or
@@ -169,7 +275,12 @@ def train(args, trackerlab, cache, parity):
             raise ValueError("Stair start curriculum state is malformed or has a different environment count")
     configured = setup("train", args, trackerlab, Path(args.motion_config), cache, parity, restored_levels=restored)
     app, _, tracking, launch, make_sim = configured
-    from trackerLab.algorithms.supermimic.runner import train as run
+    from trackerTask.supermimic.robots import get_task_cfg
+    module = guarded_runner(cache)
+    module.flat_task = Path(args.motion_config).stem.startswith("F")
+    task = get_task_cfg("go2")
+    if module.flat_task:
+        task.max_episode_steps = 1000
 
     if args.bootstrap_reference and not args.resume:
         from graduation.experiments.go2_amp_bootstrap import seed_policy
@@ -177,9 +288,13 @@ def train(args, trackerlab, cache, parity):
         if not Path(args.motion_config).stem.startswith("F"):
             raise ValueError("Reference policy initialization applies only to the approved flat retries")
         mdp, library, _, _, _ = make_tracking(args, configured, Path(args.motion_config))
+        # [教学] 仍用原四周期划分预热样本，避免扩展副本重复进入留出集。
+        period = (library.num_frames - 1) // 4
+        original = library.goal
+        library.goal = lambda f, K: original(period + f % period, K)
         seed_policy(args, mdp, library, receipt["nominal"]["controller"])
 
-    run(args, app, time.monotonic(), simulation_api=(tracking, launch, make_sim))
+    module.train(args, app, time.monotonic(), task_cfg=task, simulation_api=(tracking, launch, make_sim))
 
 
 def verify_checkpoint(checkpoint, reference, parity):
@@ -245,7 +360,7 @@ def training_args(options):
         joint_offset_range=0., com_offset_range=(0., 0., 0.), max_minutes=0., stop_file=None,
         buffer_steps=1000 if n == 4096 else 256, utd=.4, horizon=32, goal_frames=10, hist=10,
         wm_window=8, wm_batches=10 if n == 4096 else 2, wm_batch=min(n * 2, 2048), pi_batch=min(n * 2, 4096),
-        lr=2e-4, gamma=.99, lam=.95, action_noise=.1, action_limit=4., bounded_critic=True,
+        lr=2e-4, gamma=options.gamma, recipe=RECIPE, high_loss_windows=0, lam=.95, action_noise=.1, action_limit=4., bounded_critic=True,
         critic_epochs=5, critic_minibatches=4, no_critic=False, warmup_steps=64,
         wm_only_iters=options.wm_only_iters, lr_decay_iters=options.lr_decay_iters,
         ckpt_every=options.checkpoint_every, log_every=min(25, steps), amp="bf16", compile=options.compile,
@@ -277,6 +392,7 @@ def main():
     sub.add_argument("--lr-decay-iters", type=int, default=10000)
     sub.add_argument("--seed", type=int, default=1)
     sub.add_argument("--compile", action=argparse.BooleanOptionalAction, default=True)
+    sub.add_argument("--gamma", type=float, choices=(.99, .97), default=.99)
     sub.add_argument("--bootstrap-reference", action="store_true")
     sub = commands.choices["rollout"]
     for field in ("parity", "checkpoint", "threshold-file"):

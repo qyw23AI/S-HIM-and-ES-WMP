@@ -240,3 +240,66 @@ def test_approved_bootstrap_retry_preserves_cold_checkpoint_and_budget(tmp_path)
     assert status["latest"] is None and status["train_retries"] == 1
     assert status["previous_initializations"][0]["latest"] == str(cold)
     assert cold.read_bytes() == b"original-checkpoint"
+
+
+def test_continuing_value_and_finite_endpoint():
+    from scripts.go2_amp_backend import bootstrap_value
+
+    raw = torch.tensor([[-40000., 25., 3.], [1., -1., 4.]])
+    frames = torch.tensor([[6, 7, 8], [7, 8, 9]])
+    for flat in (True, False):
+        value = bootstrap_value(raw, frames, 9, flat, 10.)
+        assert value[0].tolist() == [-10., 10., 3.]
+        assert value[-1, -1].item() == (4. if flat else 0.)
+    assert raw[0, 0].item() == -40000.
+
+
+def test_persistent_loss_alert_and_clean_retry(tmp_path):
+    from argparse import Namespace
+    from scripts.go2_amp_backend import monitor_loss
+
+    folder = tmp_path / "training"
+    folder.mkdir()
+    args = Namespace(log_dir=folder, high_loss_windows=0)
+    row = [0.] * 11
+    row[6] = 1200.
+    assert not monitor_loss(args, row)
+    row[6] = .5
+    assert not monitor_loss(args, row) and args.high_loss_windows == 0
+    row[6] = 1200.
+    for i in range(6):
+        row[0] = (i + 1) * 25
+        assert monitor_loss(args, row) == (i == 5)
+        assert (folder / "warning.json").exists() == (i >= 2)
+    queue = object.__new__(Queue)
+    queue.bootstrap_allowed = True
+    current = dict(iteration=250, latest="old.pt", train_retries=0, budget=5000, streak=2)
+    assert queue.transition("F01", current, tmp_path, {"stage": "train"}, tmp_path, 0) == ("divergence", True)
+    assert current["latest"] is None and current["iteration"] == current["streak"] == 0
+    row[6] = float("nan")
+    assert monitor_loss(args, row)
+
+
+def test_training_goals_continue_across_last_frame(tmp_path):
+    from argparse import Namespace
+    from scripts.go2_amp_backend import training_library
+
+    class Library:
+        def __init__(self, files, kin=None, device=None, src_fps=None):
+            self.rows = np.loadtxt(files[0], delimiter=",")
+            self.num_frames = len(self.rows)
+
+        def goal(self, f, K):
+            return self.rows[f[:, None] + np.arange(1, K + 1), 2]
+
+    ref = np.zeros((81, 19))
+    ref[:, 0] = np.arange(len(ref)) / 50
+    ref[:, 2] = np.arange(len(ref)) % 20
+    path = tmp_path / "F02.csv"
+    np.savetxt(path, ref, delimiter=",")
+    args = Namespace(motion_config=str(path.with_suffix(".json")), device="cpu", goal_frames=10,
+                     reference_sha256=digest(path))
+    library = training_library(Library([path]), None, args, tmp_path)
+    assert library.num_frames == 1001
+    assert np.allclose(np.diff(library.rows[:, 0]), .02)
+    assert library.goal(np.array([1000]), 10).tolist() == [list(range(1, 11))]

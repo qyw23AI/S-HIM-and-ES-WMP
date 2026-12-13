@@ -21,7 +21,7 @@ FLAT_GOAL_BOUNDARY = "cyclic_flat_lookahead_v1"
 LONG_STEPS = round(20 / DT)
 
 
-def long_flat_library(library, kin, device, options, width):
+def long_flat_library(library, kin, device, options, width, *, training=False):
     """Extend the verified four-period input with continuous root translation.
 
     --- [教学导读] ---
@@ -34,7 +34,7 @@ def long_flat_library(library, kin, device, options, width):
     period, remainder = divmod(len(source) - 1, 4)
     if remainder or period < 2 or len(source) != library.num_frames:
         raise ValueError("Expected four complete periods")
-    index = np.arange(LONG_STEPS + 29 + width + 1)
+    index = np.arange(LONG_STEPS + 1 + (0 if training else 29 + width))
     rows = source[index % period].copy()
     rows[:, :2] += (index // period)[:, None] * (source[-1, :2] - source[0, :2]) / 4
     if not np.allclose(rows[:len(source)], source, rtol=0, atol=1e-6):

@@ -312,6 +312,9 @@ class Queue:
             if (prior / "evaluation.json").is_file():
                 return self.commit_transition(action, current, directory, inflight, prior, 0)
         if inflight and inflight["stage"] == "train":
+            prior = directory / inflight["key"]
+            if (prior / "training/diverged.json").is_file():
+                return self.commit_transition(action, current, directory, inflight, prior, 0)
             if inflight.get("external_lease"):
                 with (directory / inflight["key"] / "worker.lock").open("a") as lease:
                     fcntl.flock(lease, fcntl.LOCK_EX)
@@ -334,6 +337,8 @@ class Queue:
             filtered = directory / "filtered"
             filtered.mkdir(exist_ok=True)
             extra = ["--filtered", filtered] if stage == "collect" else []
+            if action.startswith("F"):
+                extra.append("--long-flat" if stage == "collect" else "--cyclic-flat-goals")
             command = backend(self.root, action, "rollout", folder, folder / "evaluation.json", *extra,
                 "--checkpoint", picked, "--threshold-file", self.thresholds, "--seed", seed,
                 "--num-envs", 16 if stage == "collect" else 12)
@@ -356,6 +361,11 @@ class Queue:
     def transition(self, action, current, directory, event, folder, code):
         stage = event["stage"]
         if stage == "train":
+            if (folder / "training/diverged.json").is_file():
+                # [教学] 失稳断点留作诊断，独立重试禁止从污染的优化器恢复。
+                current.setdefault("unstable_runs", []).append(str(folder))
+                current.update(iteration=0, latest=None, qualified_best=None, streak=0)
+                return "divergence", self.train_retry(action, current, "divergence")
             if self.recover_train(current, folder, event):
                 return "checkpoint_saved", False
             return f"training_exit_{code}", self.train_retry(action, current, f"training_exit_{code}")
