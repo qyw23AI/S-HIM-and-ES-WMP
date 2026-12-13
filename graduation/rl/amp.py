@@ -79,6 +79,11 @@ AMP_MOTION_PRESETS = {
         ),
         "auto",
     ),
+    "go2_supermimic_v1": (
+        Path(__file__).parent / "amp_motions" / "go2_supermimic_v1",
+        ('F01.txt', 'F02.txt', 'F03.txt', 'F04.txt', 'F05.txt', 'F06.txt', 'U01.txt', 'U02.txt', 'U03.txt', 'D01.txt', 'D02.txt'),
+        "fl_fr_rl_rr",
+    ),
     "go2_omni_stairs_v1": (None, ("procedural:go2_omni_stairs_v1",), "fl_fr_rl_rr"),
     "go2_procedural_omni": (
         None, ("procedural:go2_procedural_omni",), "fl_fr_rl_rr",

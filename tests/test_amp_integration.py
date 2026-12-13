@@ -437,6 +437,16 @@ def test_go2_stairs_receipts(tmp_path):
 
     old = dataset("go2_procedural_omni")
     new = dataset("go2_omni_stairs_v1")
+    paths, order = resolve_amp_motion_files("go2_supermimic_v1")
+    assert order == "fl_fr_rl_rr"
+    pool = AmpMotionDataset(paths, obs_mode="wmp30", leg_order=order, preload_transitions=0)
+    assert [p.stem for p in paths] == "F01 F02 F03 F04 F05 F06 U01 U02 U03 D01 D02".split()
+    np.testing.assert_allclose(pool.weights, [0.7 / 6] * 6 + [0.2 / 3] * 3 + [0.05] * 2)
+    assert pool.trajectories[8].shape == (91, 30)
+    for path, trajectory in zip(paths, pool.trajectories):
+        frames = np.asarray(json.loads(path.read_text())["Frames"], dtype=np.float32)
+        assert np.isfinite(frames).all()
+        np.testing.assert_array_equal(trajectory.numpy(), np.c_[frames[:, 7:19], frames[:, 31:49]])
     assert len(old.clips) == 11 and len(new.clips) == 15
     assert not any("arc_" in c["name"] for c in new.clips)
     for index in range(9):

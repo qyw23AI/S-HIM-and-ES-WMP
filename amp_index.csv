@@ -43,6 +43,17 @@ third_party/upstream/WMP/datasets/mocap_motions/hop1.txt,vendor,63243064f853651f
 third_party/upstream/WMP/datasets/mocap_motions/hop2.txt,vendor,49b643df5afd13a54c056a12c36838e240e3a4f332b82a077a56f3e9717931af,third_party/upstream/WMP/datasets/mocap_motions/hop2.txt,primary,hop2,,True
 third_party/upstream/WMP/datasets/mocap_motions/trot1.txt,vendor,ba3667e7ce9b68a663478d557e7d65b7a035084e28bf9a12fad5a2261a322769,third_party/upstream/WMP/datasets/mocap_motions/trot1.txt,primary,trot1,,True
 third_party/upstream/WMP/datasets/mocap_motions/trot2.txt,vendor,99d567f5c0b1dcb6c3e10310edddf2c8bbfb7d8560a2c0a672d613114dc5fafc,third_party/upstream/WMP/datasets/mocap_motions/trot2.txt,primary,trot2,,True
+graduation/rl/amp_motions/go2_supermimic_v1/D01.txt,asset,7fc5c984a53bc207bfb42c4e675539c0376507f6424c15aedd2b308898673828,graduation/rl/amp_motions/go2_supermimic_v1/D01.txt,primary,d01,,False
+graduation/rl/amp_motions/go2_supermimic_v1/D02.txt,asset,5bbe5f05b317c65d4d6ed5a71415af960a533cc11927dcf41634c3bfd1c1ae54,graduation/rl/amp_motions/go2_supermimic_v1/D02.txt,primary,d02,,False
+graduation/rl/amp_motions/go2_supermimic_v1/F01.txt,asset,2e2eb312ddd7aeebe6f98884c7c7c3ec4a4643501a3fa5588b3866b14cf00914,graduation/rl/amp_motions/go2_supermimic_v1/F01.txt,primary,f01,,False
+graduation/rl/amp_motions/go2_supermimic_v1/F02.txt,asset,b0f4eebc2864c70389062b9405e21bfca7c8cef0498f6318378e876b5e8b6bcb,graduation/rl/amp_motions/go2_supermimic_v1/F02.txt,primary,f02,,False
+graduation/rl/amp_motions/go2_supermimic_v1/F03.txt,asset,287ae4fdf70652854229ff7a15900507c0fdece3431626ee486562b51a43d982,graduation/rl/amp_motions/go2_supermimic_v1/F03.txt,primary,f03,,False
+graduation/rl/amp_motions/go2_supermimic_v1/F04.txt,asset,6abda6989d8d3c1058018601978ba7ec122c0ad8202a800303df097152fa520b,graduation/rl/amp_motions/go2_supermimic_v1/F04.txt,primary,f04,,False
+graduation/rl/amp_motions/go2_supermimic_v1/F05.txt,asset,eb843b12613511590b0337f36026d8ae2553423775c5fe2d1728de8b5515e761,graduation/rl/amp_motions/go2_supermimic_v1/F05.txt,primary,f05,,False
+graduation/rl/amp_motions/go2_supermimic_v1/F06.txt,asset,e7ccc2a3786a9abf231e08e6e380becd620f416bbb84294343c8f95b0e20cc89,graduation/rl/amp_motions/go2_supermimic_v1/F06.txt,primary,f06,,False
+graduation/rl/amp_motions/go2_supermimic_v1/U01.txt,asset,ed3946795d99bb95c2a0e15248a41ca1dc0c9f8321f5326f3f70d6a54d93b9c5,graduation/rl/amp_motions/go2_supermimic_v1/U01.txt,primary,u01,,False
+graduation/rl/amp_motions/go2_supermimic_v1/U02.txt,asset,955c5ffe3023e548ea4a4acb02bdc9cd996231752197a173ba8b6f7c90a65f52,graduation/rl/amp_motions/go2_supermimic_v1/U02.txt,primary,u02,,False
+graduation/rl/amp_motions/go2_supermimic_v1/U03.txt,asset,971018e3568b4fed899f10e71bd80871fb621587c0c68e000ccd48629f249b9c,graduation/rl/amp_motions/go2_supermimic_v1/U03.txt,primary,u03,,False
 graduation/rl/amp_motions/stairs/12-go2_up_06cm.txt,asset,34472e52fc27fa658b19691f4ad78f058dd1efb42c9f331f4b8ec4abe2bd82fd,graduation/rl/amp_motions/stairs/12-go2_up_06cm.txt,primary,up_06cm,,True
 graduation/rl/amp_motions/stairs/13-go2_up_08cm.txt,asset,4d4c436a82c99839c2b7138530cf9fdc79de88962978a4e8a82a6259148d6df5,graduation/rl/amp_motions/stairs/13-go2_up_08cm.txt,primary,up_08cm,,True
 graduation/rl/amp_motions/stairs/14-go2_up_10cm.txt,asset,a6b7d74bd9bb31e15f2e5a332fe10e1f719d7cca2754538a33509903e3bb89a0,graduation/rl/amp_motions/stairs/14-go2_up_10cm.txt,primary,up_10cm,,True

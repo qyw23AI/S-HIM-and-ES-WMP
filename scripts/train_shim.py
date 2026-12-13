@@ -37,7 +37,7 @@ def plan(argv, runs=None):
     parser.add_argument("--amp", required=True, choices=("on", "off"))
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--iterations", type=int, required=True)
-    parser.add_argument("--amp-motion-set", choices=("go2_procedural_omni", "go2_omni_stairs_v1"))
+    parser.add_argument("--amp-motion-set", choices=("go2_procedural_omni", "go2_omni_stairs_v1", "go2_supermimic_v1"))
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--eval", action="store_true")
     parser.add_argument("--repeat", action="store_true")

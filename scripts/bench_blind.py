@@ -134,7 +134,7 @@ def parse_args(argv=None, *, simulator=True):
                         help="Enable training-time Adversarial Motion Priors (AMP) style reward")
     parser.add_argument("--amp-motion-set",
                         choices=("a1_diagonal", "a1_diagonal_turn", "a1_diagonal_omni", "a1_diagonal_multispeed",
-                                 "a1_procedural_omni", "a1_procedural_stair_omni", "go2_procedural_omni", "go2_omni_stairs_v1",
+                                 "a1_procedural_omni", "a1_procedural_stair_omni", "go2_procedural_omni", "go2_omni_stairs_v1", "go2_supermimic_v1",
                                  "upstream_trot", "upstream", "a1_trot", "a1_trot_fwd", "a1_locomotion"),
                         help="Preset local third_party A1 mocap subset or procedural omni gait when --amp-motions is omitted")
     parser.add_argument("--amp-obs-mode", choices=("wmp30", "joint24", "full43"), default="wmp30",
