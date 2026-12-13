@@ -44,3 +44,18 @@
 - 17:00，追加的两张卡通过相同规模的试跑。四卡同时活跃采样点为 7 个。四卡各自的显存使用峰值依次为 15,474、15,514、15,431、15,384 MiB。[四卡容量记录](../../../runs/sol-go2-amp-20261213/capacity-expansion.json) · [逐秒负载](../../../runs/sol-go2-amp-20261213/pilot-04/hardware.json)
 - 17:04，四路队列接管。GPU 2、3 分别领取 F03、F04，原 F01、F02 子进程自然跑到第 1000 轮，接管后完成首次独立标称评测。两项首测各 0/12 通过，继续进入后续训练。 [交接凭证](../../../runs/sol-go2-amp-20261213/expansion-handoff.json) · [F01 首测](../../../runs/sol-go2-amp-20261213/actions/F01/evaluate-0000-9b102a28/evaluation.json) · [F02 首测](../../../runs/sol-go2-amp-20261213/actions/F02/evaluate-0000-d69a82ce/evaluation.json)
 - 最新楼梯版本总仓 124 项测试通过、4 项跳过。S-HIM 76 项通过、5 项跳过，ES-WMP 31 项通过、1 项跳过。两个独立仓同步均为 100%，跨方法和隐私审计通过。
+
+## 平地训练失稳诊断
+
+F01 和 F02 到第 2500 轮、F03 和 F04 到第 2250 轮的标称评测均为 0/12。复核六份平地参考的关节角和速度，关节目标在 URDF 限位内，参考关节速度峰值为限值的 37–69%，参考角度折算动作约使用策略幅值上限的 74–79%。 [参考输入检查](../../../runs/sol-go2-amp-20261213/flat-reference-diagnostic.json)
+
+另在本机使用同口径 PhysX 做直接参考关节控制诊断。使用现有 40/1.0 PD 和原力矩限值，关节位置与速度项只用于构造诊断控制目标。四项各 12/12 回合走完整段，推进仍需训练。此批诊断仅用来区分参考关节目标可执行性与已训练策略失稳，物理筛选与已保存的参考版本继续沿用。
+
+| 动作 | 目标沿轴速度（m/s） | 直接控制实测中位速度（m/s） | 最大倾角中位数（度） |
+|---|---:|---:|---:|
+| F01 | 0.55 | −0.009 | 16.1 |
+| F02 | 1.05 | 0.283 | 12.2 |
+| F03 | 1.55 | 0.701 | 12.1 |
+| F04 | −0.55 | −0.390 | 21.4 |
+
+逐起点数据见 [F01](../../../runs/sol-go2-amp-20261213/diagnostics/reference-control/F01.json)、[F02](../../../runs/sol-go2-amp-20261213/diagnostics/reference-control/F02.json)、[F03](../../../runs/sol-go2-amp-20261213/diagnostics/reference-control/F03.json)、[F04](../../../runs/sol-go2-amp-20261213/diagnostics/reference-control/F04.json)。
