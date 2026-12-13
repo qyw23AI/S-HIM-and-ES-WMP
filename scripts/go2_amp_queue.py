@@ -40,11 +40,18 @@ def gpu_ready(gpu):
         return subprocess.check_output(["nvidia-smi", "-i", gpu, kind, "--format=csv,noheader,nounits"],
                                        text=True).strip()
 
-    values = query("--query-gpu=uuid,memory.free,utilization.gpu").split(",")
-    processes = query("--query-compute-apps=pid")
-    if len(values) != 3 or values[0].strip() != gpu or int(values[1]) < 16000 or int(values[2]) > 10 or processes:
-        raise RuntimeError(f"GPU unavailable or occupied ({gpu}): {values}, compute PIDs {processes!r}")
-    return {"uuid": gpu, "free_mib": int(values[1]), "utilization_percent": int(values[2])}
+    for attempt in range(6):
+        values = query("--query-gpu=uuid,memory.free,utilization.gpu").split(",")
+        processes = query("--query-compute-apps=pid")
+        if len(values) == 3 and values[0].strip() == gpu and int(values[1]) >= 16000 and not processes:
+            if int(values[2]) <= 10:
+                return {"uuid": gpu, "free_mib": int(values[1]), "utilization_percent": int(values[2])}
+            # [教学] NVML 的利用率含刚结束的采样窗口。进程表已空且显存已释放时先等窗口刷新。
+            if attempt < 5:
+                time.sleep(2)
+                continue
+        break
+    raise RuntimeError(f"GPU unavailable or occupied ({gpu}): {values}, compute PIDs {processes!r}")
 
 
 def backend(root, action, operation, folder, output, *fields):
@@ -121,13 +128,18 @@ class Queue:
             self.state = load(self.path)
             if self.state["inputs"] != identity or self.state["compile"] != self.compile:
                 previous = self.state["inputs"]
-                if (not args.expand or len(args.gpus) != 4 or self.state["worker_gpus"] != args.gpus[:2] or
-                        self.state["compile"] != self.compile or any(previous.get(file.name) != identity[file.name]
-                                                                      for file in scientific_paths)):
+                expand = args.expand and len(args.gpus) == 4 and self.state["worker_gpus"] == args.gpus[:2]
+                repair = (args.repair_release and self.state["worker_gpus"] == args.gpus and self.state["paused"] and
+                          (len(args.gpus) != 4 or previous.get(expansion_path.name) == identity[expansion_path.name]))
+                if ((not expand and not repair) or self.state["compile"] != self.compile or
+                        any(previous.get(file.name) != identity[file.name] for file in scientific_paths)):
                     raise ValueError("A frozen queue input changed")
                 saved_release = {key: self.state[key] for key in ("inputs", "project_revision", "worker_gpus")}
+                if repair:
+                    saved_release["repair_reason"] = self.state["paused"]
                 self.state.setdefault("previous_releases", []).append(saved_release)
-                self.adopt_expansion(args.gpus[2:])
+                if expand:
+                    self.adopt_expansion(args.gpus[2:])
                 self.state.update(inputs=identity, worker_gpus=args.gpus, project_revision=revision.read_text().strip())
                 self.save()
         else:
@@ -249,6 +261,10 @@ class Queue:
         current = self.state["actions"][action]
         directory = self.folder(action)
         inflight = current["inflight"]
+        if inflight and inflight["stage"] != "train":
+            prior = directory / inflight["key"]
+            if (prior / "evaluation.json").is_file():
+                return self.commit_transition(action, current, directory, inflight, prior, 0)
         if inflight and inflight["stage"] == "train":
             if inflight.get("external_lease"):
                 with (directory / inflight["key"] / "worker.lock").open("a") as lease:
@@ -274,6 +290,10 @@ class Queue:
                 "--checkpoint", picked, "--threshold-file", self.thresholds, "--seed", seed,
                 "--num-envs", 16 if stage == "collect" else 12)
         code = run_command(command, self.root, gpu, folder / "run.log", lock_fd=self.lease)
+        return self.commit_transition(action, current, directory, event, folder, code)
+
+    def commit_transition(self, action, current, directory, event, folder, code):
+        """Make review of a durable backend receipt idempotent across a scheduler restart."""
         with self.lock:
             outcome, requeue = self.transition(action, current, directory, event, folder, code)
             current["history"].append({**event, "result": outcome, "ended_utc": utc_now()})
@@ -299,10 +319,12 @@ class Queue:
                 current.update(status="skipped", reason=f"evaluation_exit_{code}")
             return f"evaluation_exit_{code}", retries <= 2
         result = load(evaluation) if evaluation.exists() else None
+        if result and (result["motion"] != action or result["seed"] != event["seed"] or
+                       result["thresholds_sha256"] != digest(self.thresholds)):
+            raise RuntimeError("Evaluation receipt identity changed")
         if stage == "evaluate":
             current["eval_retries"] = 0
-            if (result["checkpoint_sha256"] != digest(current["latest"]) or
-                    result["thresholds_sha256"] != digest(self.thresholds)):
+            if result["checkpoint_sha256"] != digest(current["latest"]):
                 raise RuntimeError("Evaluation receipt identity changed")
             entry = {key: result[key] for key in ("iteration", "ranking", "checkpoint_sha256")}
             entry["evaluation"] = str(evaluation)
@@ -320,6 +342,8 @@ class Queue:
             else:
                 current.update(stage="train", status="pending")
             return "evaluation_passed" if result["passed"] else "evaluation_failed", False
+        if result and result["checkpoint_sha256"] != current["qualified_best"]["checkpoint_sha256"]:
+            raise RuntimeError("Collection checkpoint identity changed")
         current["collect_count"] += 1
         if result and len(result["retained"]) >= 3:
             current.update(status="auto_pass", final_evaluation=str(evaluation))
@@ -411,6 +435,7 @@ def main():
     parser.add_argument("--resume-paused", action="store_true")
     parser.add_argument("--release", help="Version suffix on the deployed source manifests")
     parser.add_argument("--expand", action="store_true", help="Record one verified extension of an existing two-GPU queue")
+    parser.add_argument("--repair-release", action="store_true", help="Change orchestration code for a paused queue without changing scientific inputs")
     parser.add_argument("--prime-expansion", action="store_true", help="Start extra workers while the old supervisor is quiesced")
     args = parser.parse_args()
     if len(args.gpus) not in (2, 4) or len(set(args.gpus)) != len(args.gpus) or any(

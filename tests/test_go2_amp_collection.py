@@ -7,6 +7,8 @@ from graduation.experiments.go2_amp_quality import (
 )
 from graduation.experiments.go2_amp_references import DT, EDGE, MOTIONS, TREAD, write_json
 from graduation.rl.amp import AmpMotionDataset
+from graduation.experiments.go2_amp_dynamics import stair_treads
+from scripts import go2_amp_queue
 from scripts.go2_amp_queue import Queue
 
 
@@ -107,3 +109,20 @@ def test_expanded_queue_respects_inflight_gpu_affinity():
     assert queue.claim("gpu1") == "F02"
     assert queue.claim("gpu2") == "F03"
     assert queue.claim("gpu3") is None
+
+
+def test_gpu_handoff_rechecks_a_stale_utilization_window(monkeypatch):
+    captured = iter(("GPU-test, 24109, 49", "", "GPU-test, 24109, 0", ""))
+    monkeypatch.setattr(go2_amp_queue.subprocess, "check_output", lambda *args, **kwargs: next(captured))
+    monkeypatch.setattr(go2_amp_queue.time, "sleep", lambda seconds: None)
+    assert go2_amp_queue.gpu_ready("GPU-test") == {"uuid": "GPU-test", "free_mib": 24109, "utilization_percent": 0}
+
+
+def test_course_geometry_matches_nominal_tread_height_and_depth():
+    for motion in MOTIONS[6:]:
+        stairs = list(stair_treads(motion.riser))
+        assert len(stairs) == 13
+        for index, (x, y, z), (depth, width, height) in stairs:
+            assert np.isclose(x - depth / 2, EDGE + index * TREAD)
+            assert y == 0. and depth == .3 and width == 2. and height > 0
+            assert np.isclose(z + height / 2, index * motion.riser)

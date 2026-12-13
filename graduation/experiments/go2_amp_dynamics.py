@@ -22,6 +22,15 @@ LAST_TREAD = 9
 LINK_TOLERANCES = {"mass": 1e-6, "inertia": 1e-7, "com_position": 1e-7, "com_orientation": 5e-6}
 
 
+def stair_treads(riser):
+    """Describe the exact tread boxes shared by the PhysX and MuJoCo scenes."""
+    bottom = min(riser * FIRST_TREAD, riser * LAST_TREAD) - .25
+    for index in range(FIRST_TREAD, LAST_TREAD + 1):
+        top = riser * index
+        yield (index, (EDGE + (index + .5) * TREAD, 0., (top + bottom) / 2),
+               (TREAD, FLIGHT_WIDTH, top - bottom))
+
+
 def compare_contracts(actual, expected):
     """Use exact schema/geometry equality and tolerances for PhysX principal-axis rounding."""
     import numpy as np
@@ -244,12 +253,9 @@ def make_runtime(motion, legacy, cfg, source_hash, mjcf, expected):
             scene.ground = AssetBaseCfg(prim_path="/World/ground", spawn=sim_utils.GroundPlaneCfg(
                 physics_material=material)) if not motion.riser else None
             if motion.riser:
-                bottom = min(motion.riser * FIRST_TREAD, motion.riser * LAST_TREAD) - .25
-                for index in range(FIRST_TREAD, LAST_TREAD + 1):
-                    top = motion.riser * index
-                    tread = sim_utils.CuboidCfg(size=(TREAD, FLIGHT_WIDTH, top - bottom),
+                for index, position, size in stair_treads(motion.riser):
+                    tread = sim_utils.CuboidCfg(size=size,
                         collision_props=sim_utils.CollisionPropertiesCfg(), physics_material=material)
-                    position = (EDGE + (index + .5) * TREAD, 0., (top + bottom) / 2)
                     setattr(scene, f"tread_{index + abs(FIRST_TREAD)}", AssetBaseCfg(
                         prim_path=f"{{ENV_REGEX_NS}}/Tread_{index + abs(FIRST_TREAD)}", spawn=tread,
                         init_state=AssetBaseCfg.InitialStateCfg(pos=position)))

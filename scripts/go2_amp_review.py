@@ -16,10 +16,8 @@ import time
 
 import numpy as np
 
-from graduation.experiments.go2_amp_dynamics import (
-    FIRST_TREAD, FLIGHT_WIDTH, LAST_TREAD, TASK, configure_imports, exact_kinematics,
-)
-from graduation.experiments.go2_amp_references import DT, EDGE, JOINTS, MOTIONS, TREAD, digest, write_json
+from graduation.experiments.go2_amp_dynamics import TASK, configure_imports, exact_kinematics, stair_treads
+from graduation.experiments.go2_amp_references import DT, JOINTS, MOTIONS, digest, write_json
 
 
 GROUP_MASS = {"flat": .7, "upstairs": .2, "downstairs": .1}
@@ -66,13 +64,7 @@ def scene(motion):
         exact_kinematics(legacy.asset.file, kinematics)
         spec = mujoco.MjSpec.from_file(str(kinematics))
     if motion.riser:
-        bottom = min(motion.riser * FIRST_TREAD, motion.riser * LAST_TREAD) - .25
-        for index in range(FIRST_TREAD, LAST_TREAD + 1):
-            top = motion.riser * index
-            spec.worldbody.add_geom(name=f"tread_{index - FIRST_TREAD}", type=mujoco.mjtGeom.mjGEOM_BOX,
-                pos=[EDGE + (index + .5) * TREAD, 0., (top + bottom) / 2.],
-                size=[TREAD / 2., FLIGHT_WIDTH / 2., (top - bottom) / 2.],
-                rgba=[.31, .38, .44, 1.] if index % 2 else [.42, .49, .54, 1.])
+        add_flight(spec, motion, 0., [.31, .38, .44])
     else:
         spec.worldbody.add_geom(name="floor", type=mujoco.mjtGeom.mjGEOM_PLANE,
                                size=[10., 10., .1], rgba=[.27, .34, .39, 1.])
@@ -82,6 +74,54 @@ def scene(motion):
         if body != "world":
             geom.rgba = [.91, .42, .18, 1.] if "calf" in body else [.72, .77, .80, 1.]
     return spec.compile()
+
+
+def add_flight(spec, motion, offset, color):
+    """Place the actual stair box dimensions with a display-only lateral translation."""
+    import mujoco
+
+    for index, position, size in stair_treads(motion.riser):
+        x, y, z = position
+        strength = 1. if index % 2 else 1.27
+        spec.worldbody.add_geom(name=f"{motion.id}_tread_{index + 3}", type=mujoco.mjtGeom.mjGEOM_BOX,
+            pos=[x, y + offset, z], size=[dim / 2 for dim in size],
+            rgba=[*(channel * strength for channel in color), 1.])
+
+
+def view_courses(only=None):
+    """Open the five nominal courses in a local MuJoCo viewer.
+
+    --- [教学导读] ---
+    并排显示时只平移 Y 坐标，每条梯道的台阶实体尺寸和上、下楼方向与服务器一致。
+    """
+    import mujoco
+    from mujoco import viewer
+
+    courses = [motion for motion in MOTIONS if motion.riser and (only is None or motion.id == only)]
+    if not courses:
+        raise ValueError("Choose U01, U02, U03, D01 or D02")
+    colors = ([.16, .46, .66], [.22, .56, .50], [.38, .40, .68], [.65, .37, .21], [.59, .48, .22])
+    spec = mujoco.MjSpec()
+    spec.worldbody.add_light(pos=[0., -5., 8.], dir=[0., .2, -1.])
+    spec.worldbody.add_light(pos=[-5., 7., 4.], dir=[.3, -.3, -1.])
+    for lane, (motion, color) in enumerate(zip(courses, colors)):
+        y = (lane - (len(courses) - 1) / 2.) * 2.6
+        add_flight(spec, motion, y, color)
+        label = f"{motion.id}  {'UP' if motion.riser > 0 else 'DOWN'}  {abs(motion.riser * 100):.0f} cm  +X"
+        spec.worldbody.add_site(name=label, pos=[-1.35, y, -3 * motion.riser + .16],
+                                size=[.012, .012, .012], rgba=[.95, .95, .95, 1.])
+    model = spec.compile()
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+    with viewer.launch_passive(model, data, show_left_ui=False, show_right_ui=False) as display:
+        display.cam.azimuth, display.cam.elevation = 160, -32
+        display.cam.distance = 12.5 if len(courses) > 1 else 5.5
+        display.cam.lookat[:] = [.65, 0., 0.]
+        display.opt.label = mujoco.mjtLabel.mjLABEL_SITE
+        print("MuJoCo stair-course viewer is open", flush=True)
+        while display.is_running():
+            display.sync()
+            time.sleep(.04)
 
 
 def replay(motion, frames, *, output=None, interactive=False):
@@ -239,12 +279,15 @@ def publish(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("root", type=lambda value: Path(value).resolve())
-    parser.add_argument("command", choices=("list", "view", "render", "render-ready", "approve", "publish"))
+    parser.add_argument("command", choices=("list", "view", "course", "render", "render-ready", "approve", "publish"))
     parser.add_argument("--motion", choices=tuple(m.id for m in MOTIONS))
     parser.add_argument("--candidate")
     parser.add_argument("--reviewer")
     args = parser.parse_args()
     root = args.root
+    if args.command == "course":
+        view_courses(args.motion)
+        return
     if args.command == "list":
         states = read(root / "queue.json")["actions"]
         for key, state in states.items():
