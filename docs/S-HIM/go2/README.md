@@ -1,5 +1,7 @@
 # Go2 · 盲走主平台
 
+[E02 主基线](e02_main_baselines.md) · [E00 历史 B0](e00_b0.md) · [E01 估计器预算](e01_aux_budget.md) · [消融](ablations.md) · [全部运行](../../../runs/s_him/go2/README.md)
+
 [实验中心](../README.md) · [任务注册](../../../graduation/legacy/config.py) · [本体](../../../graduation/legacy/s_him/go2/robot.py) · [基线](../../../graduation/legacy/s_him/go2/baselines.py) · [变体](../../../graduation/legacy/s_him/go2/ablations.py) · [共享地形与终止](../../../graduation/legacy/s_him/common/base.py) · [奖励与 PPO](../../../graduation/legacy/s_him/common/rough.py) · [AMP 生成](../../../graduation/rl/amp_motions/go2.py) · [训练流程](../../../graduation/experiments/blind.py)
 
 B0 使用 `s_him_go2_b0_reflex_climb` 和 `himloco_go2_b0_reflex_climb`。启用 AMP 时使用 go2_procedural_omni（11 段）。[动作回放](../../../runs/a1-local-20261213-1431/go2/amp11/Go2-AMP-11.mp4)

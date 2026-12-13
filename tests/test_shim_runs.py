@@ -69,9 +69,14 @@ def test_distinct_runs(assets):
     with record_run(args, info, cfg, train):
         with pytest.raises(ValueError, match="active"):
             plan(arguments() + ["--repeat"], assets)
-        (args.out / "validation.json").write_text('{"status":"passed"}')
+        (args.out / "validation.json").write_text(json.dumps({
+            "status": "passed", "results": [{"iteration": 1, "mean_reward": 0.5, "terrain_level": 2.0},
+                                           {"iteration": 2, "mean_reward": 0.6, "terrain_level": 2.25}]}))
     assert json.loads((args.out / "manifest.json").read_text())["status"] == "completed"
     assert (args.out / "config_resolved.json").exists()
+    assert "iteration 2 = 2.25" in (args.out / "README.md").read_text()
+    assert (args.out / "plots/training.svg").is_file()
+    assert args.out.name in (assets / "s_him" / "go2" / "README.md").read_text()
     with pytest.raises(ValueError, match="Duplicate"):
         plan(arguments(), assets)
     _, other, entry, *_ = plan(arguments() + ["--repeat"], assets)

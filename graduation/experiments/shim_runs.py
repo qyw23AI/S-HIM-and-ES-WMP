@@ -131,6 +131,8 @@ def record_run(args, info, cfg, train, repeat=False):
     --- [教学导读] ---
     同一方法和种子下互斥启动；重复实验也要新建目录，绝不覆盖已有检查点。
     """
+    from .shim_reports import refresh
+
     out = args.out
     out.parent.mkdir(parents=True, exist_ok=True)
     with (out.parent / ".lock").open("a") as lock:
@@ -151,6 +153,7 @@ def record_run(args, info, cfg, train, repeat=False):
                 f"{platform.platform()}\n{sys.executable}\n{sys.version}\n"
                 f"CUDA_VISIBLE_DEVICES={os.getenv('CUDA_VISIBLE_DEVICES', 'unset')}\n")
             snapshot(args, cfg, train, "preflight")
+            refresh(out)
             yield
             if not (out / "validation.json").is_file():
                 raise RuntimeError("Missing final validation report")
@@ -161,3 +164,4 @@ def record_run(args, info, cfg, train, repeat=False):
         finally:
             info.update(ended=timestamp())
             write_json(out / "manifest.json", info)
+            refresh(out)

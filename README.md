@@ -6,7 +6,7 @@
 本仓库（`Graduation project`，Python 包名 `graduation`）是毕业设计 **唯一日常开发、实验探索、训练评测运行与论文撰写总控台**。S-HIM 以 **Unitree Go2** 为主平台，A1 用于历史对照。项目以四足机器人为载体、**NVIDIA Isaac Lab 2.3.2（Isaac Sim 5.1 / PhysX）** 为 GPU 高并发物理仿真底座，系统研究并实现两条互补的神经形态脉冲运动控制路线：
 
 1. **路线一：`S-HIM`（Single-Stage Spiking Hybrid Internal Model，纯本体盲走越障 + 对抗运动先验 AMP）**
-   - 无需任何外部相机或两阶段特权教师蒸馏，仅凭 **45 维本体感觉历史序列**，通过门控循环脉冲神经元（`GRSN`）+ Sinkhorn 原型对比互换（SwAV）单阶段自监督估计机身线速度与隐式地形响应，配合 `LIFActor`（`NLIF` 膜电位读出 / `Spike` 群体二值读出）与 `joint24` 纯关节运动学 AMP，在五类复杂盲走地形与多级双段楼梯上实现零跌倒攀爬。
+   - 无需任何外部相机或两阶段特权教师蒸馏，仅凭 **45 维本体感觉历史序列**，通过门控循环脉冲神经元（`GRSN`）+ Sinkhorn 原型对比互换（SwAV）单阶段自监督估计机身线速度与隐式地形响应，配合 `LIFActor`（`NLIF` 膜电位读出 / `Spike` 群体二值读出）与 Go2 的 `wmp30` 参考动作，研究混合地形和楼梯上的盲走能力。
 2. **路线二：`ES-WMP`（Event-Spiking World Model Perception，事件相机脉冲世界模型跑酷与急停记忆锁定）**
    - 针对传统事件相机“机器人静止即无事件（致盲遗忘）”的核心瓶颈，将稠密深度世界模型（DreamerV3 RSSM + `ActorCriticWMP`）在线闭环蒸馏至 **4×4 空间网格 / 二值 SEW-OR 脉冲卷积 + 10Hz/50Hz 异步双速率 `GRSN` 脉冲世界模型**，引入空帧零脉冲门控（`event_gated_vision`）与多帧黑障训练（`E1v3`/`E3v3`），在保持跑酷跨沟/上台能力的同时实现数量级突触能耗下降（45nm CMOS 口径：MAC `4.6 pJ` vs AC `0.9 pJ`）。
 
@@ -23,7 +23,7 @@
 网络总装位于 [policy.py](graduation/methods/s_him/policy.py)，GRSN 位于
 [neurons.py](graduation/snn/neurons.py)，动作网络位于
 [population_actor.py](graduation/snn/population_actor.py)，主配置位于
-[s_him_rough_cmdcur_config.py](graduation/legacy/s_him/s_him_rough_cmdcur_config.py)。
+[Go2 基线](graduation/legacy/s_him/go2/baselines.py) 与 [共享训练参数](graduation/legacy/s_him/common/rough.py)。
 
 每帧45维本体观测由指令3、角速度3、重力投影3、关节角12、关节速度12和上一动作12组成。
 最新在前保存6帧，估计器翻转为从旧到新的顺序。两层64宽GRSN使用CaReBN、阈值0.70，
@@ -148,20 +148,13 @@ Graduation project/
 PYTHONPATH=. PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /home/qyw/miniconda3/envs/himloco/bin/pytest -q tests/
 ```
 
-### 2. 启动 `S-HIM` 单阶段盲走越障训练与双段楼梯全向面板评测（`himloco` 环境）
+### 2. 预检 Go2 盲走实验（himloco 环境）
+
 ```bash
-# 5 轮快速冒烟测试（验证 GPU、Isaac Lab 与 AMP 数据链）
-bash scripts/run_shim_exp.sh smoke-L1
-
-# 启动 4096 环境 × 5000 轮正式训练（L1: NLIF 读出；L2: 全二值脉冲读出；B1: HIMLoco ANN 基线）
-bash scripts/run_shim_exp.sh L1 --seed 1
-
-# 对训练好的检查点执行平地四向门控 + 4cm/8cm/12cm/16cm 四档双段楼梯全面板评测
-/home/qyw/miniconda3/envs/himloco/bin/python scripts/eval_shim_panel.py \
-  --method s-him --checkpoint runs/s-him-long/L1_shim_nlif_rough_cmdcur_4096/model_005000.pt \
-  --panel all --num-envs 16 --steps 800 --step-heights 0.04 0.08 0.12 0.16 --forward-speed 0.6 --seed 21 \
-  --out runs/s-him-long/L1_shim_nlif_rough_cmdcur_4096/panel_5000.json
+python scripts/train_shim.py --robot go2 --experiment e02_main_baselines --method shim --amp on --seed 1 --iterations 5000 --dry-run
 ```
+
+查看 [启动和续训说明](docs/S-HIM/README.md) 与 [Go2 实验索引](docs/S-HIM/go2/README.md)。历史 B1、L1、L2 是 A1，不能当作 Go2 的快捷入口。
 
 ### 3. 启动 `ES-WMP` 事件世界模型在线蒸馏与 Stop-and-Go 记忆评测（`wmp_lab` 环境）
 ```bash

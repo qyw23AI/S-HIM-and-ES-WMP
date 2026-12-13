@@ -1,5 +1,7 @@
 # A1 · 跨机型与历史对照
 
+[E02 五组历史对照](e02_main_baselines.md) · [早期粗糙地形](../../../graduation/legacy/s_him/a1/rough.py) · [早期 ANN](../../../graduation/legacy/s_him/a1/ann.py) · [二值读出](../../../graduation/legacy/s_him/a1/spike.py) · [全部运行](../../../runs/s_him/a1/README.md)
+
 [实验中心](../README.md) · [任务注册](../../../graduation/legacy/config.py) · [本体](../../../graduation/legacy/s_him/a1/robot.py) · [基线](../../../graduation/legacy/s_him/a1/baselines.py) · [变体](../../../graduation/legacy/s_him/a1/historical.py) · [共享地形与终止](../../../graduation/legacy/s_him/common/base.py) · [奖励与 PPO](../../../graduation/legacy/s_him/common/rough.py) · [AMP 生成](../../../graduation/rl/amp_motions/a1.py) · [训练流程](../../../graduation/experiments/blind.py)
 
 该批从头训练。两组 AMP 启用 a1_procedural_stair_omni（16 段）。[动作回放](../../../runs/a1-local-20261213-1431/amp16/A1-AMP-16.mp4)

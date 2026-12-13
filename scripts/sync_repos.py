@@ -109,6 +109,7 @@ S_HIM_MAPS: tuple[FileMap, ...] = (
             "experiments/__init__.py",
             "experiments/blind.py",
             "experiments/shim_runs.py",
+            "experiments/shim_reports.py",
             "legacy/__init__.py",
             "legacy/base/s_him_base_config.py",
             "legacy/s_him/__init__.py",
@@ -122,6 +123,7 @@ S_HIM_MAPS: tuple[FileMap, ...] = (
         (
             "scripts/bench_blind.py",
             "scripts/train_shim.py",
+            "scripts/report_shim.py",
             "tests/test_shim_runs.py",
             "scripts/eval_shim_panel.py",
             "scripts/eval_shim_mujoco.py",
