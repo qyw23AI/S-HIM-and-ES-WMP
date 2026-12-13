@@ -114,8 +114,17 @@ class Queue:
         self.approach = (approach / "references.json").exists()
         if self.approach:
             gate_paths = (*gate_paths, approach / "references.json", approach / "stair-mujoco-geometry.json")
+        bootstrap_review = self.root / "flat-bootstrap-review.json"
+        self.bootstrap_allowed = bootstrap_review.is_file()
+        if self.bootstrap_allowed:
+            gate_paths = (*gate_paths, bootstrap_review)
         identity = {("approach/" + file.name if file.parent == approach else file.name): digest(file)
                     for file in gate_paths}
+        if self.bootstrap_allowed:
+            approval = load(bootstrap_review)
+            if (approval.get("decision") != "approved" or approval.get("method") != "reference_joint_target_initialization" or
+                    approval.get("raw_reference_manifest_sha256") != identity["references.json"]):
+                raise ValueError("Flat retry approval does not match this reference snapshot")
         for manifest in (scientific_paths[-1], inventory):
             subprocess.run(["sha256sum", "--quiet", "-c", str(manifest)], check=True)
         capability = load(gate_paths[0])
@@ -143,7 +152,11 @@ class Queue:
                                   all(row["status"] == "pending" and not row["inflight"] and not row["history"]
                                       for key, row in self.state["actions"].items() if key.startswith(("U", "D"))) and
                                   (len(args.gpus) != 4 or previous.get(expansion_path.name) == identity[expansion_path.name]))
-                if ((not expand and not repair and not prepare_stairs) or self.state["compile"] != self.compile or
+                enable_bootstrap = (args.bootstrap_release and self.bootstrap_allowed and not self.state["paused"] and
+                                    self.state["worker_gpus"] == args.gpus and bootstrap_review.name not in previous and
+                                    all(previous.get(key) == identity.get(key) for key in previous if
+                                        key.startswith("approach/") or key == expansion_path.name))
+                if ((not expand and not repair and not prepare_stairs and not enable_bootstrap) or self.state["compile"] != self.compile or
                         any(previous.get(file.name) != identity[file.name] for file in scientific_paths)):
                     raise ValueError("A frozen queue input changed")
                 saved_release = {key: self.state[key] for key in ("inputs", "project_revision", "worker_gpus")}
@@ -261,11 +274,18 @@ class Queue:
             self.save()
             return event, stage_path
 
-    def train_retry(self, current, reason):
+    def train_retry(self, action, current, reason):
         if current["train_retries"] >= 2:
             current.update(status="skipped", reason=reason)
             return False
         current.update(train_retries=current["train_retries"] + 1, stage="train", streak=0, status="pending")
+        if (self.bootstrap_allowed and action.startswith("F") and reason == "budget_without_convergence" and
+                not current.get("bootstrap_reference")):
+            current.setdefault("previous_initializations", []).append({"method": "cold_start", "iterations": current["iteration"],
+                "latest": current["latest"], "latest_sha256": digest(current["latest"]), "best": current["best"],
+                "qualification": current["qualified_best"]})
+            current.update(iteration=0, latest=None, budget=5000, qualified_best=None, bootstrap_reference=True)
+            return True
         if current["iteration"] >= current["budget"]:
             current["budget"] += 1000 if current["budget"] < 10000 else 2000
         return True
@@ -302,6 +322,8 @@ class Queue:
         stage, seed = event["stage"], event["seed"]
         if stage == "train":
             extra = ["--resume", current["latest"]] if current["latest"] else []
+            if current.get("bootstrap_reference"):
+                extra.append("--bootstrap-reference")
             command = backend(self.root, action, "train", folder, folder / "training", *extra,
                 "--iterations", event["target"], "--seed", seed, "--checkpoint-every", 50,
                 "--compile" if self.compile else "--no-compile")
@@ -336,7 +358,7 @@ class Queue:
         if stage == "train":
             if self.recover_train(current, folder, event):
                 return "checkpoint_saved", False
-            return f"training_exit_{code}", self.train_retry(current, f"training_exit_{code}")
+            return f"training_exit_{code}", self.train_retry(action, current, f"training_exit_{code}")
         evaluation = folder / "evaluation.json"
         if stage == "evaluate" and not evaluation.exists():
             retries = current.get("eval_retries", 0) + 1
@@ -364,7 +386,7 @@ class Queue:
             if current["streak"] >= 3:
                 current.update(stage="collect", status="pending")
             elif current["iteration"] >= current["budget"]:
-                return "budget_without_convergence", self.train_retry(current, "budget_without_convergence")
+                return "budget_without_convergence", self.train_retry(action, current, "budget_without_convergence")
             else:
                 current.update(stage="train", status="pending")
             return "evaluation_passed" if result["passed"] else "evaluation_failed", False
@@ -378,7 +400,7 @@ class Queue:
             current.update(status="skipped", reason="candidate_budget_exhausted")
             return "candidate_budget_exhausted", False
         if result and not result["passed"]:
-            return "collection_tracking_failed", self.train_retry(current, "collection_tracking_failed")
+            return "collection_tracking_failed", self.train_retry(action, current, "collection_tracking_failed")
         return "collection_incomplete" if result else f"collection_exit_{code}", True
 
     def worker(self, gpu):
@@ -463,6 +485,7 @@ def main():
     parser.add_argument("--expand", action="store_true", help="Record one verified extension of an existing two-GPU queue")
     parser.add_argument("--repair-release", action="store_true", help="Change orchestration code for a paused queue without changing scientific inputs")
     parser.add_argument("--stair-release", action="store_true", help="Adopt reviewed-course inputs before any stair action begins")
+    parser.add_argument("--bootstrap-release", action="store_true", help="Enable the separately approved flat retry initialization")
     parser.add_argument("--prime-expansion", action="store_true", help="Start extra workers while the old supervisor is quiesced")
     args = parser.parse_args()
     if len(args.gpus) not in (2, 4) or len(set(args.gpus)) != len(args.gpus) or any(

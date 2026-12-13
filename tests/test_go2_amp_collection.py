@@ -1,8 +1,10 @@
 import json
 
 import numpy as np
+import torch
 
 from graduation.experiments.go2_amp_approach import FIRST_RISER_X, START_POSITIONS
+from graduation.experiments.go2_amp_bootstrap import reference_actions
 from graduation.experiments.go2_amp_quality import (
     DEFAULT_THRESHOLDS, check_motion, consecutive_support, full_cycles, shortlist, supported_levels, write_candidate,
 )
@@ -164,3 +166,25 @@ def test_revised_stairs_wait_for_requested_course_review(tmp_path):
     assert queue.claim() is None
     write_json(tmp_path / "stair-review.json", {"decision": "approved", "reviewer": "user", "approach_sha256": "reviewed-hash"})
     assert queue.claim() == "stairs-pilot"
+
+
+def test_bootstrap_targets_use_the_existing_controller_and_clipping():
+    neutral = torch.tensor([0., 1., -1.5])
+    q = torch.tensor([.1, .9, 0.])
+    qd = torch.tensor([2., -2., 0.])
+    result = reference_actions(q, qd, neutral, 40., 1., .25, 4.)
+    torch.testing.assert_close(result, torch.tensor([.6, -.6, 4.]))
+
+
+def test_approved_bootstrap_retry_preserves_cold_checkpoint_and_budget(tmp_path):
+    cold = tmp_path / "old.pt"
+    cold.write_bytes(b"original-checkpoint")
+    status = {"iteration": 5000, "budget": 5000, "train_retries": 0, "streak": 0,
+              "latest": str(cold), "best": None, "qualified_best": None}
+    queue = object.__new__(Queue)
+    queue.bootstrap_allowed = True
+    assert queue.train_retry("F01", status, "budget_without_convergence")
+    assert status["iteration"] == 0 and status["budget"] == 5000 and status["bootstrap_reference"]
+    assert status["latest"] is None and status["train_retries"] == 1
+    assert status["previous_initializations"][0]["latest"] == str(cold)
+    assert cold.read_bytes() == b"original-checkpoint"

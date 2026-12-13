@@ -160,6 +160,9 @@ def train(args, trackerlab, cache, parity):
     if args.resume:
         checkpoint = torch.load(args.resume, map_location="cpu", weights_only=False)
         verify_checkpoint(checkpoint, args.reference_sha256, args.dynamics_sha256)
+        if bool(checkpoint["args"].get("bootstrap_reference")) != args.bootstrap_reference:
+            raise ValueError("Policy initialization does not match the resumed checkpoint")
+        args.initialization = checkpoint["args"].get("initialization")
         restored = checkpoint["args"].get("stair_curriculum_levels")
         if restored is not None and (restored.shape != (args.num_envs,) or restored.dtype != torch.long or
                                      bool(((restored < 0) | (restored > 5)).any())):
@@ -167,6 +170,14 @@ def train(args, trackerlab, cache, parity):
     configured = setup("train", args, trackerlab, Path(args.motion_config), cache, parity, restored_levels=restored)
     app, _, tracking, launch, make_sim = configured
     from trackerLab.algorithms.supermimic.runner import train as run
+
+    if args.bootstrap_reference and not args.resume:
+        from graduation.experiments.go2_amp_bootstrap import seed_policy
+
+        if not Path(args.motion_config).stem.startswith("F"):
+            raise ValueError("Reference policy initialization applies only to the approved flat retries")
+        mdp, library, _, _, _ = make_tracking(args, configured, Path(args.motion_config))
+        seed_policy(args, mdp, library, receipt["nominal"]["controller"])
 
     run(args, app, time.monotonic(), simulation_api=(tracking, launch, make_sim))
 
@@ -236,7 +247,8 @@ def training_args(options):
         wm_only_iters=options.wm_only_iters, lr_decay_iters=options.lr_decay_iters,
         ckpt_every=options.checkpoint_every, log_every=min(25, steps), amp="bf16", compile=options.compile,
         allow_tf32=True, keep_optimizer_checkpoints=False, dynamics_sha256=digest(options.parity),
-        reference_sha256=digest(options.motion_config.with_suffix(".csv")))
+        reference_sha256=digest(options.motion_config.with_suffix(".csv")),
+        bootstrap_reference=options.bootstrap_reference, initialization=None)
 
 
 def main():
@@ -262,6 +274,7 @@ def main():
     sub.add_argument("--lr-decay-iters", type=int, default=10000)
     sub.add_argument("--seed", type=int, default=1)
     sub.add_argument("--compile", action=argparse.BooleanOptionalAction, default=True)
+    sub.add_argument("--bootstrap-reference", action="store_true")
     sub = commands.choices["rollout"]
     for field in ("parity", "checkpoint", "threshold-file"):
         sub.add_argument(f"--{field}", type=Path, required=True)

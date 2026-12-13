@@ -122,7 +122,7 @@ def expand(root, gpus, previous, release):
             os.kill(parent, signal.SIGCONT)
 
 
-def update_stair_course(root, gpus, previous, release):
+def update_stair_course(root, gpus, previous, release, *, flat_bootstrap=False):
     """Change the unstarted stair phase after the currently running flat slices exit."""
     receipts = root / "approach-raw"
     manifest = load(receipts / "references.json")
@@ -130,6 +130,11 @@ def update_stair_course(root, gpus, previous, release):
     if (len(manifest["motions"]) != 5 or set(manifest["motions"]) != set(audit["motions"]) or
             any(audit["motions"][key]["csv_sha256"] != row["csv_sha256"] for key, row in manifest["motions"].items())):
         raise ValueError("Revised stair geometry does not match the five source references")
+    if flat_bootstrap:
+        review = load(root / "flat-bootstrap-review.json")
+        if (review.get("decision") != "approved" or review.get("method") != "reference_joint_target_initialization" or
+                review.get("raw_reference_manifest_sha256") != digest(root / "raw" / "references.json")):
+            raise ValueError("The flat retry initialization was not approved for this reference manifest")
     parent = old_controller(root, previous, gpus)
     queue = root / "queue.json"
     os.kill(parent, signal.SIGSTOP)
@@ -202,8 +207,9 @@ def update_stair_course(root, gpus, previous, release):
             fcntl.flock(lock, fcntl.LOCK_EX)
         script = Path(__file__).with_name("go2_amp_queue.py")
         switches = [] if state["compile"] else ["--no-compile"]
-        print("Previous flat slices exited naturally; starting the revised course queue", flush=True)
-        subprocess.run([sys.executable, str(script), str(root), "--release", release, "--stair-release",
+        release_kind = "--bootstrap-release" if flat_bootstrap else "--stair-release"
+        print("Previous flat slices exited naturally; starting the revised queue", flush=True)
+        subprocess.run([sys.executable, str(script), str(root), "--release", release, release_kind,
                         *switches, "--gpus", *gpus], check=True)
         subprocess.run([sys.executable, str(script.with_name("go2_amp_review.py")), str(root), "render-ready"],
                        env={**os.environ, "MUJOCO_GL": "egl", "CUDA_VISIBLE_DEVICES": gpus[0]}, check=True)
@@ -219,11 +225,14 @@ def main():
     parser.add_argument("--release", required=True)
     parser.add_argument("--gpus", nargs=4, required=True)
     parser.add_argument("--update-stair-course", action="store_true")
+    parser.add_argument("--enable-flat-bootstrap", action="store_true")
     args = parser.parse_args()
     if len(set(args.gpus)) != 4:
         parser.error("Supply four distinct GPU UUIDs")
-    operation = update_stair_course if args.update_stair_course else expand
-    operation(args.root, args.gpus, args.previous, args.release)
+    if args.update_stair_course or args.enable_flat_bootstrap:
+        update_stair_course(args.root, args.gpus, args.previous, args.release, flat_bootstrap=args.enable_flat_bootstrap)
+    else:
+        expand(args.root, args.gpus, args.previous, args.release)
 
 
 if __name__ == "__main__":
