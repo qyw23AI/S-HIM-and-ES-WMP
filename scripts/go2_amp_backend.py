@@ -415,6 +415,42 @@ def verify_checkpoint(checkpoint, reference, parity):
         raise ValueError("Checkpoint dynamics or single-motion reference identity changed")
 
 
+def screening_jobs(options):
+    """Yield independent checkpoint receipts for one nominal U03 evaluation scene.
+
+    --- [教学导读] ---
+    每个模型从独立的标称重置开始。按模型哈希分隔输出，历史报告不覆盖。
+    清单只绑定同一动作，物理参数、参考、奖励与观测配置在加载时逐一复核。
+    """
+    from copy import copy
+
+    manifest = getattr(options, "screen_list", None)
+    if manifest is None:
+        yield options
+        return
+    if options.motion_config.stem != "U03" or options.filtered or options.long_flat or options.cyclic_flat_goals:
+        raise ValueError("Batch screening requires the nominal U03 evaluation protocol")
+    seen = set()
+    for source in json.loads(manifest.read_text()):
+        path = Path(source)
+        identity = digest(path)
+        if identity in seen:
+            continue
+        seen.add(identity)
+        folder = options.output / identity
+        job = copy(options)
+        job.output = folder / "evaluation.json"
+        job.checkpoint = path
+        if job.output.exists():
+            if json.loads(job.output.read_text())["checkpoint_sha256"] != identity:
+                raise ValueError("Existing evaluation receipt has a different checkpoint")
+            continue
+        job.filtered = folder / "filtered"
+        job.filtered.mkdir(parents=True, exist_ok=True)
+        write_json(folder / "source.json", {"checkpoint": str(path), "sha256": identity})
+        yield job
+
+
 def rollout(options):
     """Load a bound policy into a fresh nominal simulator and evaluate a seeded batch."""
     import torch
@@ -436,7 +472,19 @@ def rollout(options):
         mdp.motion = library
     with context as sim:
         env = tracking(sim.cfg, args.num_envs, library, mdp, task_cfg=task, eval_mode=True)
-        evaluate(args, env, mdp, library, ck, options)
+        for job in screening_jobs(options):
+            candidate = ck if job.checkpoint == options.checkpoint else torch.load(
+                job.checkpoint, map_location="cpu", weights_only=False)
+            verify_checkpoint(candidate, ck["args"]["reference_sha256"], ck["args"]["dynamics_sha256"])
+            if candidate["reward_cfg"] != ck["reward_cfg"] or any(
+                    candidate["args"][key] != ck["args"][key]
+                    for key in ("obs_mode", "goal_frames", "hist", "action_limit", "amp")):
+                raise ValueError("Incompatible screening checkpoint")
+            report = evaluate(args, env, mdp, library, candidate, job)
+            if getattr(options, "screen_list", None):
+                print("screen", job.checkpoint, report["rejections"], report["retained"], flush=True)
+                if report["retained"] or (options.output / "stop").exists():
+                    break
 
 
 def probe_course(options):
@@ -515,6 +563,7 @@ def main():
     for field in ("parity", "checkpoint", "threshold-file"):
         sub.add_argument(f"--{field}", type=Path, required=True)
     sub.add_argument("--seed", type=int, required=True)
+    sub.add_argument("--screen-list", type=Path)
     sub.add_argument("--filtered", type=Path)
     sub.add_argument("--long-flat", action="store_true", help="Collect short steady strides from 20 s flat rollouts")
     sub.add_argument("--cyclic-flat-goals", action="store_true",

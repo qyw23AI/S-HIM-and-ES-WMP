@@ -406,3 +406,25 @@ def test_world_foothold_cost_keeps_a_gradient_for_delayed_strides():
     assert (feet.grad[1, :, :, 0] < 0).all()
     assert (feet.grad[2, :, 1, 2] < 0).all()
     assert not feet.grad[2, :, 0].any()
+
+
+def test_screening_jobs_preserve_checkpoint_identity(tmp_path):
+    from argparse import Namespace
+    from scripts.go2_amp_backend import screening_jobs
+    import pytest
+
+    a, b = tmp_path / "a.pt", tmp_path / "b.pt"
+    a.write_bytes(b"one")
+    b.write_bytes(b"two")
+    manifest = tmp_path / "list.json"
+    write_json(manifest, [str(a), str(a), str(b)])
+    opt = Namespace(screen_list=manifest, output=tmp_path / "out", filtered=None,
+                    long_flat=False, cyclic_flat_goals=False, motion_config=tmp_path / "U03.json")
+    jobs = list(screening_jobs(opt))
+    assert [j.checkpoint for j in jobs] == [a, b]
+    assert jobs[0].filtered != jobs[1].filtered and jobs[0].filtered.is_dir()
+    write_json(jobs[0].output, {"checkpoint_sha256": digest(a)})
+    assert [j.checkpoint for j in screening_jobs(opt)] == [b]
+    write_json(jobs[0].output, {"checkpoint_sha256": digest(b)})
+    with pytest.raises(ValueError):
+        list(screening_jobs(opt))
