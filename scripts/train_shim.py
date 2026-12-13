@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from graduation.experiments.shim_runs import check_existing, inspect_task, record_run
 from graduation.paths import ROOT
-from scripts.bench_blind import execute, parse_args
+from scripts.bench_blind import execute, parse_args, run
 
 METHODS = {"ann": "himloco", "shim": "s-him", "fully-snn": "fully-snn", "ppo-mlp": "ppo-mlp"}
 CATEGORIES = {
@@ -215,9 +215,15 @@ def plan(argv, runs=None):
 def main():
     opts, args, info, cfg, train = plan(sys.argv[1:])
     print(json.dumps(info, indent=2, ensure_ascii=False), flush=True)
-    if not opts.dry_run:
-        with record_run(args, info, cfg, train, opts.repeat):
-            execute(args)
+    if opts.dry_run:
+        return
+
+    def managed_run(runtime_args):
+        # [教学] Isaac Sim 可能在 close 时直接结束进程，先关闭回执上下文。
+        with record_run(runtime_args, info, cfg, train, opts.repeat):
+            run(runtime_args)
+
+    execute(args, workflow=managed_run)
 
 
 if __name__ == "__main__":

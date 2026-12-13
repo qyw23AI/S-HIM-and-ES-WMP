@@ -314,11 +314,17 @@ def parse_args(argv=None, *, simulator=True):
     return args
 
 
-def execute(args):
+def execute(args, workflow=run):
+    """Launch a blind locomotion workflow inside the simulation lifecycle.
+
+    --- [教学导读] ---
+    受管训练把回执和输出目录的收尾放进仿真回调。Isaac Sim 关闭时可能直接退出
+    整个进程，因此在调用应用关闭前必须落盘任务状态。
+    """
     sys.path[:0] = [str(HIM / "isaaclab_migration"), str(HIM / "rsl_rl")]
     from isaaclab.app import AppLauncher
 
-    launch(AppLauncher, args, run)
+    launch(AppLauncher, args, workflow)
 
 
 def main():
