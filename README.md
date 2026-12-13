@@ -1,6 +1,9 @@
 # 面向复杂障碍环境的脉冲强化学习四足机器人运动控制（毕设总控仓）
 
-本仓库（`Graduation project`，Python 包名 `graduation`）是毕业设计 **唯一日常开发、实验探索、训练评测运行与论文撰写总控台**。项目以 **Unitree A1** 四足机器人为载体、**NVIDIA Isaac Lab 2.3.2（Isaac Sim 5.1 / PhysX）** 为 GPU 高并发物理仿真底座，系统研究并实现两条互补的神经形态脉冲运动控制路线：
+**S-HIM 新实验以 Go2 为主。** [Go2 配置与结果](docs/S-HIM/go2/README.md) · [A1 历史对照](docs/S-HIM/a1/README.md) · [实验总导航](docs/S-HIM/README.md) · [ES-WMP](graduation/legacy/es_wmp/)
+
+
+本仓库（`Graduation project`，Python 包名 `graduation`）是毕业设计 **唯一日常开发、实验探索、训练评测运行与论文撰写总控台**。S-HIM 以 **Unitree Go2** 为主平台，A1 用于历史对照。项目以四足机器人为载体、**NVIDIA Isaac Lab 2.3.2（Isaac Sim 5.1 / PhysX）** 为 GPU 高并发物理仿真底座，系统研究并实现两条互补的神经形态脉冲运动控制路线：
 
 1. **路线一：`S-HIM`（Single-Stage Spiking Hybrid Internal Model，纯本体盲走越障 + 对抗运动先验 AMP）**
    - 无需任何外部相机或两阶段特权教师蒸馏，仅凭 **45 维本体感觉历史序列**，通过门控循环脉冲神经元（`GRSN`）+ Sinkhorn 原型对比互换（SwAV）单阶段自监督估计机身线速度与隐式地形响应，配合 `LIFActor`（`NLIF` 膜电位读出 / `Spike` 群体二值读出）与 `joint24` 纯关节运动学 AMP，在五类复杂盲走地形与多级双段楼梯上实现零跌倒攀爬。
@@ -39,7 +42,7 @@ Actor隐藏层为256/128，8个微步，默认隐藏层反馈关闭，D6保留�
 叠成 25/30 cm 的不可达要求）。原 `l1_lookahead` 已删除。原D2/D6任务名继续用于兼容历史入口，
 新启动的同名任务配置已调整，复现实验应读取历史记录和检查点中的配置。
 
-### S-HIM 主线基线（`s_him_a1_rough_cmdcur`）
+### S-HIM 历史 A1 基线（`s_him_a1_rough_cmdcur`）
 
 下表是当前代码的**默认值**，也是论文主表应使用的配置；改任何一项都需要同步更新这一节与单测。
 
@@ -64,10 +67,10 @@ Actor隐藏层为256/128，8个微步，默认隐藏层反馈关闭，D6保留�
 | `action_rate` / `smoothness` | `-0.008 / -0.01` | 一阶/二阶防抖（7.8 Hz 抖动复盘后恢复） |
 | `stand_still` | `-0.35` | 仅 `||cmd_xy||<0.1` 时惩罚关节偏离默认 |
 | `foot_clearance` | `0.0` | 旧机身系有偏置项，已关闭 |
-| `swing_clearance` | `0.0` | 主线关闭；D2/D3/D6 用 `l1_dual`（-1.0） |
+| `swing_clearance` | `0.0` | 该历史版本关闭；D2/D3/D6 用 `l1_dual`（-1.0） |
 | `stumble` / `collision` | `0.0 / 0.0` | 对齐原版 |
 
-> **B0 是新一轮中长训的实验基线，不是当前主线默认；本轮使用 Go2。** 已实现为独立任务
+> **当前盲走主实验采用 Go2 B0。** 已实现为独立任务
 > `s_him_go2_b0_reflex_climb` / `himloco_go2_b0_reflex_climb`（A1 版本保留作参考）：
 > 共享 Go2 本体与 `go2_procedural_omni` AMP，叠加 `intra_feedback=True`、`l1_dual` 净空
 > （0.08/0.03/0.20）、`stumble=-0.5`、`lin_vel_z/base_height=-0.5`、15 s 重采样、
@@ -80,7 +83,7 @@ AMP 预设为 `go2_procedural_omni`：在 `graduation/rl/amp.py` 中依据本地
 以髋偏置 0.1934/0.0465 m、髋侧向连杆 0.0955 m、大小腿各 0.213 m 重算 IK 与关节速度。
 合成参考为全向对角小跑，运动学自洽性已由 IK↔FK 往返（<1e-7）与关节限位检查保证。
 Go2 目标机身高度与 AMP 参考站高统一为 0.30 m（宇树官方 0.25 m 对应高度奖励默认关闭）。
-**执行器、出生高度与奖励已按 A1 主线对齐**：KP/KD=40/1.0、`hip_reduction=1.0`、
+**执行器、出生高度与奖励已按 A1 历史参数对齐**：KP/KD=40/1.0、`hip_reduction=1.0`、
 `action_scale=0.25`、`decimation=4`、出生高度 0.42 m、`swing_clearance=0.0`（目标 0.10 m）、
 `self_collisions=1`（关闭自碰撞），使两本体只在几何与关节限幅上不同。
 宇树官方 20/0.5、0.34 m 与 0.25 m 的原始记录保留在迁移文档中，便于真机回查。

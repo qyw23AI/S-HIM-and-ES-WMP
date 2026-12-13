@@ -1,0 +1,18 @@
+# A1 · 跨机型与历史对照
+
+[实验中心](../README.md) · [任务注册](../../../graduation/legacy/config.py) · [环境与算法配置](../../../graduation/legacy/s_him/s_him_rough_cmdcur_config.py) · [AMP 生成](../../../graduation/rl/amp.py) · [训练流程](../../../graduation/experiments/blind.py)
+
+该批从头训练。两组 AMP 启用 a1_procedural_stair_omni（16 段）。[动作回放](../../../runs/a1-local-20261213-1431/amp16/A1-AMP-16.mp4)
+
+**已知风险**　这批 A1 使用 base 判定触地，机身碰撞盒位于 trunk。[本机记录](../../../runs/a1-local-20261213-1431/pose_summary.csv)。勿从复位次数推断摔倒率。
+
+|实验|种子 1 最终权重|
+|---|---|
+|ann-off|[5000](../../../runs/a1-progress-20261213-1415/weights/ann-off-model_005000.pt)|
+|ann-amp|[5000](../../../runs/a1-progress-20261213-1415/weights/ann-amp-model_005000.pt)|
+|shim-off|[5000](../../../runs/a1-progress-20261213-1415/weights/shim-off-model_005000.pt)|
+|shim-amp|[5000](../../../runs/a1-progress-20261213-1415/weights/shim-amp-model_005000.pt)|
+|ppo-mlp|[5000](../../../runs/a1-progress-20261213-1415/weights/ppo-mlp-model_005000.pt)|
+|FullySNN|远程运行，未回传最终权重。策略 3750 轮后适应 1250 轮。|
+
+[汇总](../../../runs/a1-progress-20261213-1415/report/01_训练汇总.csv) · [评测](../../../runs/a1-progress-20261213-1415/replay/summary.csv) · [回放](../../../runs/a1-local-20261213-1431/A1-comparison.mp4)

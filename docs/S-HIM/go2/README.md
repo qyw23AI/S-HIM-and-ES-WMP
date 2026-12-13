@@ -1,0 +1,23 @@
+# Go2 · 盲走主平台
+
+[实验中心](../README.md) · [任务注册](../../../graduation/legacy/config.py) · [环境与算法配置](../../../graduation/legacy/s_him/s_him_rough_cmdcur_config.py) · [AMP 生成](../../../graduation/rl/amp.py) · [训练流程](../../../graduation/experiments/blind.py)
+
+B0 使用 `s_him_go2_b0_reflex_climb` 和 `himloco_go2_b0_reflex_climb`。启用 AMP 时使用 go2_procedural_omni（11 段）。[动作回放](../../../runs/a1-local-20261213-1431/go2/amp11/Go2-AMP-11.mp4)
+
+## 原始 B0 与续训
+
+每条续训都由同一个 S-HIM 第 2000 轮起点独立追加 100 轮，不能把两次续训算作从头训练两次。下表的 validation.json 含实际启动参数。
+
+|方法|种子|参数|权重|
+|---|---|---|---|
+|SHIM B0|1|[快照](../../../runs/s-him-long/b0_round/SHIM_B0_go2/config_snapshot.json)|[2000](../../../runs/s-him-long/b0_round/SHIM_B0_go2/model_002000.pt)|
+|ANN B0|1|[快照](../../../runs/s-him-long/b0_round/ANN_B0_go2/config_snapshot.json)|[2000](../../../runs/s-him-long/b0_round/ANN_B0_go2/model_002000.pt)|
+|legacy|1|[参数](../../../runs/aux-pilot-d8d2b2a/legacy/validation.json)|[2050](../../../runs/aux-pilot-d8d2b2a/legacy/model_002050.pt) · [2100](../../../runs/aux-pilot-d8d2b2a/legacy/model_002100.pt)|
+|full4|1|[参数](../../../runs/aux-pilot-d8d2b2a/full4/validation.json)|[2050](../../../runs/aux-pilot-d8d2b2a/full4/model_002050.pt) · [2100](../../../runs/aux-pilot-d8d2b2a/full4/model_002100.pt)|
+|full20|1|[参数](../../../runs/aux-pilot-d8d2b2a/full20/validation.json)|[2050](../../../runs/aux-pilot-d8d2b2a/full20/model_002050.pt) · [2100](../../../runs/aux-pilot-d8d2b2a/full20/model_002100.pt)|
+|legacy|2|[参数](../../../runs/aux-pilot-d8d2b2a/seed2/legacy/validation.json)|[2050](../../../runs/aux-pilot-d8d2b2a/seed2/legacy/model_002050.pt) · [2100](../../../runs/aux-pilot-d8d2b2a/seed2/legacy/model_002100.pt)|
+|full4|2|[参数](../../../runs/aux-pilot-d8d2b2a/seed2/full4/validation.json)|[2050](../../../runs/aux-pilot-d8d2b2a/seed2/full4/model_002050.pt) · [2100](../../../runs/aux-pilot-d8d2b2a/seed2/full4/model_002100.pt)|
+|full20|2|[参数](../../../runs/aux-pilot-d8d2b2a/seed2/full20/validation.json)|[2050](../../../runs/aux-pilot-d8d2b2a/seed2/full20/model_002050.pt) · [2100](../../../runs/aux-pilot-d8d2b2a/seed2/full20/model_002100.pt)|
+|fivepass|2|[参数](../../../runs/aux-pilot-d8d2b2a/seed2/fivepass/validation.json)|[2050](../../../runs/aux-pilot-d8d2b2a/seed2/fivepass/model_002050.pt) · [2100](../../../runs/aux-pilot-d8d2b2a/seed2/fivepass/model_002100.pt)|
+
+[种子 1 评测](../../../runs/aux-pilot-d8d2b2a/summary.csv) · [种子 2 评测](../../../runs/aux-pilot-d8d2b2a/seed2/evaluation/summary.csv) · [对照视频](../../../runs/a1-local-20261213-1431/go2/Go2-comparison.mp4)
