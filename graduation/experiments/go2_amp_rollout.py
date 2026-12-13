@@ -18,6 +18,66 @@ from graduation.rl.amp_motions.common import synthesize_omni
 
 
 FLAT_GOAL_BOUNDARY = "cyclic_flat_lookahead_v1"
+LONG_STEPS = round(20 / DT)
+
+
+def long_flat_library(library, kin, device, options, width):
+    """Extend the verified four-period input with continuous root translation.
+
+    --- [教学导读] ---
+    周期拼接仅作用于策略参考。每周期累加机身平移，仿真与观测历史全程连续。
+    预留随机起点和未来目标窗口，避免最后一次控制再次遇到静止填充。
+    """
+    if not options.motion_config.stem.startswith("F") or options.cyclic_flat_goals:
+        raise ValueError("Select long flat evaluation alone for a periodic flat motion")
+    source = np.loadtxt(options.motion_config.with_suffix(".csv"), delimiter=",")
+    period, remainder = divmod(len(source) - 1, 4)
+    if remainder or period < 2 or len(source) != library.num_frames:
+        raise ValueError("Expected four complete periods")
+    index = np.arange(LONG_STEPS + 29 + width + 1)
+    rows = source[index % period].copy()
+    rows[:, :2] += (index // period)[:, None] * (source[-1, :2] - source[0, :2]) / 4
+    if not np.allclose(rows[:len(source)], source, rtol=0, atol=1e-6):
+        raise ValueError("Flat source is not periodic")
+    path = options.cache / "continuous_reference.csv"
+    np.savetxt(path, rows, delimiter=",", fmt="%.10f")
+    options.period_frames = period
+    return type(library)([str(path)], kin, device, src_fps=1 / DT)
+
+
+def eligible_long_episode(metrics, steps):
+    """Require a full safe rollout, with accumulated drift checked again on each cut.
+
+    --- [教学导读] ---
+    长距离累计位置误差由全程报告原样记录。它只影响整段判定，短片段仍需逐项通过
+    原始门槛。任何触地、姿态、终止或速度异常均淘汰整个回合。
+    """
+    return steps == LONG_STEPS and set(metrics["failures"]) <= {"cross_track_m", "root_rmse_m"}
+
+
+def stable_window(motion, data, thresholds, period):
+    """Choose a scored continuous eight-stride window after two seconds of settling.
+
+    --- [教学导读] ---
+    以实测左前足着地为起点，选取约四秒的稳定区间。只用真实步态周期，
+    保留绝对采样位置与原始运动速度，拒绝重置、跌倒和异常接触。
+    """
+    stance = (data["support"][:, :, 0] > 8).sum(1) >= 2
+    starts = np.flatnonzero(~stance[:-1] & stance[1:]) + 1
+    starts = starts[starts >= round(2 / DT)]
+    best = None
+    for i, start in enumerate(starts[:-8]):
+        end = starts[i + 8]
+        if np.any(np.abs(np.diff(starts[i:i + 9]) - period) > period * .25):
+            continue
+        window = {key: value[start - 1:end + 1] for key, value in data.items()}
+        cut, signature = full_cycles(window, period_frames=period)
+        if cut is None or len(cut["frames"]) != end - start + 1:
+            continue
+        metrics = check_motion(motion, cut, thresholds)
+        if metrics["passed"] and (best is None or metrics["ranking"] < best[0]):
+            best = (metrics["ranking"], cut, signature, [int(start + 1), int(end + 1)])
+    return best[1:] if best else (None, None, None)
 
 
 def flat_goal_lookahead(motion, library, kin, device, reference, cache, width):
@@ -70,6 +130,11 @@ def evaluate(args, env, mdp, library, checkpoint, options):
     goal_boundary = "hold_final_pose"
     period_frames = None
     lookahead = partial(library.goal, K=width)
+    long_flat = getattr(options, "long_flat", False)
+    if long_flat:
+        period_frames = options.period_frames
+        goal_boundary = "continuous_flat_20s_v1"
+        env.max_episode_steps = LONG_STEPS
     if getattr(options, "cyclic_flat_goals", False):
         if motion.riser:
             raise ValueError("Cyclic goal continuation requires a periodic flat motion")
@@ -172,15 +237,20 @@ def evaluate(args, env, mdp, library, checkpoint, options):
     for i, start in enumerate(starts.cpu().tolist()):
         data = {key: values[i, :lengths[i]] for key, values in collected.items()}
         metrics = check_motion(motion, data, options.thresholds, approach=env.stair_approach)
-        trials.append({"start_frame": start, **metrics})
+        trials.append({"start_frame": start, "steps": lengths[i], **metrics})
         discarded.update(metrics["failures"])
-        if options.filtered and metrics["passed"]:
+        eligible = eligible_long_episode(metrics, lengths[i]) if long_flat else metrics["passed"]
+        if options.filtered and eligible:
             if env.stair_approach:
                 flight = np.flatnonzero(data["frames"][:, 0] >= FIRST_RISER_X - .04)
                 data = {key: values[flight[0]:] for key, values in data.items()}
-            cut, signature = full_cycles(data, period_frames=period_frames)
+            interval = None
+            if long_flat:
+                cut, signature, interval = stable_window(motion, data, options.thresholds, period_frames)
+            else:
+                cut, signature = full_cycles(data, period_frames=period_frames)
             if cut is None:
-                discarded["incomplete_gait_cycles"] += 1
+                discarded["no_stable_window" if long_flat else "incomplete_gait_cycles"] += 1
                 continue
             clip_thresholds = {**options.thresholds, "min_control_frames": 36}
             metrics = check_motion(motion, cut, clip_thresholds, approach=env.stair_approach, full_course=False)
@@ -192,6 +262,10 @@ def evaluate(args, env, mdp, library, checkpoint, options):
                 "dynamics_sha256": settings["dynamics_sha256"], "thresholds_sha256": options.thresholds_sha256,
                 "stair_approach": env.stair_approach, "goal_boundary": goal_boundary,
                 "reference_period_frames": period_frames}
+            if long_flat:
+                provenance["episode_steps_inclusive"] = interval
+                provenance["episode_failures"] = trials[-1]["failures"]
+                provenance["continuous_reference_sha256"] = digest(options.cache / "continuous_reference.csv")
             name = write_candidate(options.filtered, cut, signature, metrics, provenance)
             qualified.append({"id": name, **provenance, "metrics": metrics})
     scores = np.asarray([row["ranking"] for row in trials if row["passed"]])

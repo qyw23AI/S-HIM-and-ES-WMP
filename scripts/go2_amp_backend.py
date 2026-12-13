@@ -193,7 +193,7 @@ def rollout(options):
     import torch
 
     from graduation.experiments.go2_amp_quality import DEFAULT_THRESHOLDS
-    from graduation.experiments.go2_amp_rollout import evaluate
+    from graduation.experiments.go2_amp_rollout import evaluate, long_flat_library
 
     ck = torch.load(options.checkpoint, map_location="cpu", weights_only=False)
     verify_checkpoint(ck, digest(options.motion_config.with_suffix(".csv")), digest(options.parity))
@@ -204,6 +204,9 @@ def rollout(options):
     args = argparse.Namespace(device="cuda:0", num_envs=options.num_envs)
     configured = setup("tracker", args, options.trackerlab, options.motion_config, options.cache, options.parity)
     mdp, library, task, context, tracking = make_tracking(args, configured, options.motion_config, ck["reward_cfg"])
+    if options.long_flat:
+        library = long_flat_library(library, mdp.kin, args.device, options, ck["args"]["goal_frames"])
+        mdp.motion = library
     with context as sim:
         env = tracking(sim.cfg, args.num_envs, library, mdp, task_cfg=task, eval_mode=True)
         evaluate(args, env, mdp, library, ck, options)
@@ -280,6 +283,7 @@ def main():
         sub.add_argument(f"--{field}", type=Path, required=True)
     sub.add_argument("--seed", type=int, required=True)
     sub.add_argument("--filtered", type=Path)
+    sub.add_argument("--long-flat", action="store_true", help="Collect short steady strides from 20 s flat rollouts")
     sub.add_argument("--cyclic-flat-goals", action="store_true",
                      help="Continue the periodic flat gait only for goals beyond the last recorded frame")
     args = parser.parse_args()

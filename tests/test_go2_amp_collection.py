@@ -9,7 +9,7 @@ from graduation.experiments.go2_amp_quality import (
     DEFAULT_THRESHOLDS, check_motion, consecutive_support, full_cycles, shortlist, supported_levels, write_candidate,
 )
 from graduation.experiments.go2_amp_references import DT, EDGE, MOTIONS, TREAD, digest, write_json
-from graduation.experiments.go2_amp_rollout import flat_goal_lookahead
+from graduation.experiments.go2_amp_rollout import eligible_long_episode, flat_goal_lookahead, stable_window
 from graduation.rl.amp import AmpMotionDataset
 from graduation.rl.amp_motions.common import synthesize_omni
 from graduation.experiments.go2_amp_dynamics import stair_treads
@@ -17,8 +17,7 @@ from scripts import go2_amp_queue
 from scripts.go2_amp_queue import Queue
 
 
-def flat_rollout():
-    samples = 101
+def flat_rollout(samples=101):
     frame = np.arange(samples)
     frames = np.zeros((samples, 49), dtype=np.float32)
     frames[:, 0] = MOTIONS[0].vx * DT * frame
@@ -86,6 +85,21 @@ def test_cyclic_collection_excludes_partial_steps_at_both_ends():
     np.testing.assert_array_equal(cut["frames"], data["frames"][13:64])
     support[38:43] = 0.
     assert full_cycles(data, period_frames=25) == (None, None)
+
+
+def test_long_flat_window_keeps_eight_measured_cycles_after_settling():
+    drift = {"failures": ["cross_track_m", "root_rmse_m"]}
+    assert eligible_long_episode(drift, 1000)
+    assert not eligible_long_episode(drift, 999)
+    assert not eligible_long_episode({"failures": ["max_nonfoot_force_n", "root_rmse_m"]}, 1000)
+    data = flat_rollout(1000)
+    data["substep"][150, :, 2] = 1.
+    clip, signature, interval = stable_window(MOTIONS[0], data, DEFAULT_THRESHOLDS, 25)
+    first, last = interval
+    assert first > 151 and last - first == 200 and signature.shape == (32, 12)
+    np.testing.assert_array_equal(clip["frames"], data["frames"][first - 1:last])
+    data["reset"][::100] = True
+    assert stable_window(MOTIONS[0], data, DEFAULT_THRESHOLDS, 25) == (None, None, None)
 
 
 def test_stairs_require_measured_ordered_support_in_both_directions():
