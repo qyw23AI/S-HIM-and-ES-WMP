@@ -57,6 +57,42 @@ def consecutive_support(level, matched):
     return best
 
 
+def ascent_clearance(data, riser):
+    """Inspect each post-entry riser in world coordinates at physics frequency.
+
+    --- [教学导读] ---
+    首级豁免只由地形编号决定，裁剪不能改变编号。球心距立面约一个半径且低于上沿时，
+    向后的接触力说明脚正在顶墙。另在越过棱边时插值检查球底净空，避免高速跨越漏检。
+    以越阶前 0.2 秒内的小腿关节屈曲变化检查收腿，排除仅靠身体整体抬升通过的情况。
+    """
+    p = data["foot_physics"]
+    force = data.get("foot_force")
+    if force is None or force.shape != p.shape or not np.isfinite(force).all() or not np.isfinite(p).all():
+        return {}, ["missing_ascent_evidence"]
+    x, _, z = p.reshape(-1, 4, 3).transpose(2, 0, 1)
+    fx = force.reshape(-1, 4, 3)[..., 0]
+    knee = -data["frames"][:, 9:19:3]
+    hits = np.zeros(4, dtype=int)
+    low = stiff = 0
+    for level in range(2, STAIR_TOP + 1):
+        edge, top = EDGE + level * TREAD, level * riser
+        hits += ((x >= edge - .026) & (x < edge) & (z <= top) & (z >= top - riser)
+                 & (fx < -10.)).sum(axis=0)
+        for i, leg in zip(*np.where((x[:-1] < edge) & (x[1:] >= edge))):
+            alpha = (edge - x[i, leg]) / (x[i + 1, leg] - x[i, leg])
+            height = z[i, leg] + alpha * (z[i + 1, leg] - z[i, leg])
+            low += int(height < top + .022)
+            # [教学] 控制帧为子步末状态，只使用过棱前已完成的帧。
+            end = (i + 1) // p.shape[1]
+            window = knee[max(0, end - 11):end, leg]
+            if len(window) >= 3:
+                stiff += int(window[-1] - window.min() < .05)
+    metrics = {"riser_hit_substeps_FL_FR_RL_RR": hits.tolist(), "low_crossings": low,
+               "unflexed_crossings": stiff}
+    return metrics, [key for key, count in (("riser_collision", hits.sum()),
+                     ("low_crossing", low), ("unflexed_crossing", stiff)) if count]
+
+
 def check_motion(motion, data, thresholds, *, approach=False, full_course=True):
     """Return independent physical and tracking metrics for one uninterrupted rollout."""
     q, p = data["frames"][:, 7:19], data["frames"][:, :3]
@@ -117,6 +153,10 @@ def check_motion(motion, data, thresholds, *, approach=False, full_course=True):
             failures.append("stair_rise_or_direction")
         if np.any(np.abs(data["foot_physics"][..., 1]) >= .95):
             failures.append("stair_flight_exit")
+        if approach and motion.riser > 0:
+            clearance, violations = ascent_clearance(data, motion.riser)
+            metrics.update(clearance)
+            failures.extend(violations)
         if approach and full_course:
             metrics["approach_start_x_m"], metrics["course_end_x_m"] = float(p[0, 0]), float(p[-1, 0])
             if p[0, 0] > FIRST_RISER_X - .60 or p[-1, 0] < 1.62:

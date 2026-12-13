@@ -326,3 +326,24 @@ def test_one_verified_window_releases_training_slot(tmp_path):
     outcome = queue.transition("F01", current, tmp_path, {"stage": "evaluate", "seed": 1}, tmp_path, 0)
     assert outcome == ("ready_for_mujoco_review", False)
     assert current["status"] == "auto_pass" and digest(tmp_path / "best.pt") == digest(model)
+
+
+def test_ascent_first_riser_exemption_is_spatial():
+    from graduation.experiments.go2_amp_quality import ascent_clearance
+    from graduation.experiments.go2_amp_references import TREAD
+    p = np.zeros((12, 4, 4, 3))
+    data = dict(foot_physics=p, frames=np.zeros((12, 49)))
+    assert "missing_ascent_evidence" in ascent_clearance(data, .1)[1]
+    force = data["foot_force"] = np.zeros_like(p)
+    force[0, 0, 1, 0] = -80.
+    p[0, 0, 1] = [FIRST_RISER_X - .021, 0, .05]
+    assert not ascent_clearance(data, .1)[1]
+    edge = FIRST_RISER_X + TREAD
+    p[0, 0, 1] = [edge - .021, 0, .15]
+    assert ascent_clearance(data, .1)[1] == ["riser_collision"]
+    force.fill(0)
+    p[-1, :, 1] = [edge + .01, 0, .20]
+    assert ascent_clearance(data, .1)[1] == ["low_crossing", "unflexed_crossing"]
+    p[-2:, :, 1, 2] = .25
+    data["frames"][-2, 12] = -.2
+    assert not ascent_clearance(data, .1)[1]
