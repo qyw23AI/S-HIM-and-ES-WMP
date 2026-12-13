@@ -280,6 +280,8 @@ def main():
         sub.add_argument(f"--{field}", type=Path, required=True)
     sub.add_argument("--seed", type=int, required=True)
     sub.add_argument("--filtered", type=Path)
+    sub.add_argument("--cyclic-flat-goals", action="store_true",
+                     help="Continue the periodic flat gait only for goals beyond the last recorded frame")
     args = parser.parse_args()
     if args.command == "compare":
         check_probe(args.reference, args.tracker, args.output)

@@ -6,13 +6,51 @@
 """
 
 from collections import Counter
+from functools import partial
 from pathlib import Path
 
 import numpy as np
 
 from graduation.experiments.go2_amp_approach import FIRST_RISER_X
 from graduation.experiments.go2_amp_quality import check_motion, full_cycles, shortlist, write_candidate
-from graduation.experiments.go2_amp_references import JOINTS, LEGS, MOTIONS, digest, write_json
+from graduation.experiments.go2_amp_references import DT, JOINTS, LEGS, MOTIONS, digest, write_json
+from graduation.rl.amp_motions.common import synthesize_omni
+
+
+FLAT_GOAL_BOUNDARY = "cyclic_flat_lookahead_v1"
+
+
+def flat_goal_lookahead(motion, library, kin, device, reference, cache, width):
+    """Continue periodic flat reference goals beyond the scored episode boundary.
+
+    --- [教学导读] ---
+    原始平地参考以完整小跑周期结束，末帧仍然有前进速度。把后续目标填成静止会让
+    策略在截断前突然刹车并侧翻。只补策略看到的未来目标，保持打分长度、真实轨迹、
+    回合起点、参考误差基准和筛选阈值一致。
+    """
+    import torch
+
+    extension = next(
+        frames[:, :19] for name, _, _, frames in synthesize_omni(
+            DT, base_height=.30, cycles=5, robot="go2") if name == motion.source
+    )
+    original = np.loadtxt(reference.with_suffix(".csv"), delimiter=",")
+    if (len(original) != library.num_frames or len(extension) < len(original) + width or
+            not np.allclose(extension[:len(original)], original, rtol=0, atol=1e-9)):
+        raise RuntimeError("Reference snapshot changed while computing periodic flat goals")
+    extension_path = cache / "flat_goal_lookahead.csv"
+    np.savetxt(extension_path, extension, delimiter=",", fmt="%.10f")
+    extended = type(library)([str(extension_path)], kin, device, src_fps=1 / DT)
+    offsets = torch.arange(1, width + 1, device=device)
+    end = library.num_frames - 1
+
+    def goal(frames):
+        original_goals = library.goal(frames, width).reshape(len(frames), width, -1)
+        extended_goals = extended.goal(frames, width).reshape_as(original_goals)
+        out_of_range = frames[:, None] + offsets > end
+        return torch.where(out_of_range[..., None], extended_goals, original_goals).flatten(1)
+
+    return goal
 
 
 def evaluate(args, env, mdp, library, checkpoint, options):
@@ -28,6 +66,15 @@ def evaluate(args, env, mdp, library, checkpoint, options):
                              hist=settings["hist"], num_joints=len(JOINTS), action_limit=settings["action_limit"])
     policy.load_state_dict(checkpoint["pi"])
     policy.to(args.device).eval()
+    width = settings["goal_frames"]
+    goal_boundary = "hold_final_pose"
+    lookahead = partial(library.goal, K=width)
+    if getattr(options, "cyclic_flat_goals", False):
+        if motion.riser:
+            raise ValueError("Cyclic goal continuation requires a periodic flat motion")
+        goal_boundary = FLAT_GOAL_BOUNDARY
+        lookahead = flat_goal_lookahead(
+            motion, library, mdp.kin, args.device, options.motion_config, options.cache, width)
     rng = torch.Generator(device=args.device).manual_seed(options.seed)
     starts = torch.randperm(min(29, library.num_frames - 47), generator=rng, device=args.device)[:args.num_envs]
     if env.stair_approach:
@@ -103,7 +150,7 @@ def evaluate(args, env, mdp, library, checkpoint, options):
             h = settings["hist"]
             history = obs.unsqueeze(1).repeat(1, h, 1) if history is None else torch.cat(
                 (history[:, 1:], obs.unsqueeze(1)), dim=1)
-            action = policy(history, library.goal(env.f, settings["goal_frames"]))
+            action = policy(history, lookahead(env.f))
             subsamples.clear()
             transition = env.step(action)
             rows.append(record(env.state(), transition["terminated"]))
@@ -140,13 +187,13 @@ def evaluate(args, env, mdp, library, checkpoint, options):
             provenance = {"motion": motion.id, "checkpoint_sha256": checkpoint_hash, "iteration": checkpoint["iteration"],
                 "seed": options.seed, "start_frame": start, "reference_sha256": settings["reference_sha256"],
                 "dynamics_sha256": settings["dynamics_sha256"], "thresholds_sha256": options.thresholds_sha256,
-                "stair_approach": env.stair_approach}
+                "stair_approach": env.stair_approach, "goal_boundary": goal_boundary}
             name = write_candidate(options.filtered, cut, signature, metrics, provenance)
             qualified.append({"id": name, **provenance, "metrics": metrics})
     scores = np.asarray([row["ranking"] for row in trials if row["passed"]])
     fraction = len(scores) / len(trials)
     kept = shortlist(options.filtered, qualified, options.thresholds["cycle_duplicate_rad"]) if options.filtered else []
-    report = {"motion": motion.id, "iteration": checkpoint["iteration"], "seed": options.seed,
+    report = {"motion": motion.id, "iteration": checkpoint["iteration"], "seed": options.seed, "goal_boundary": goal_boundary,
         "checkpoint_sha256": checkpoint_hash, "thresholds_sha256": options.thresholds_sha256,
         "pass_fraction": fraction, "passed": fraction >= options.thresholds["min_pass_fraction"],
         "ranking": [-fraction, *np.median(scores, axis=0).tolist()] if len(scores) else [-fraction],

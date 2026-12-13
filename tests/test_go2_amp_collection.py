@@ -8,8 +8,10 @@ from graduation.experiments.go2_amp_bootstrap import reference_actions
 from graduation.experiments.go2_amp_quality import (
     DEFAULT_THRESHOLDS, check_motion, consecutive_support, full_cycles, shortlist, supported_levels, write_candidate,
 )
-from graduation.experiments.go2_amp_references import DT, EDGE, MOTIONS, TREAD, write_json
+from graduation.experiments.go2_amp_references import DT, EDGE, MOTIONS, TREAD, digest, write_json
+from graduation.experiments.go2_amp_rollout import flat_goal_lookahead
 from graduation.rl.amp import AmpMotionDataset
+from graduation.rl.amp_motions.common import synthesize_omni
 from graduation.experiments.go2_amp_dynamics import stair_treads
 from scripts import go2_amp_queue
 from scripts.go2_amp_queue import Queue
@@ -48,6 +50,30 @@ def test_motion_gate_and_wmp30_readback(tmp_path):
     rejects = check_motion(MOTIONS[0], data, DEFAULT_THRESHOLDS)["failures"]
     assert "termination_reset_or_assistance" in rejects
     assert "saturation_run_s" in rejects
+
+
+def test_flat_goals_continue_only_beyond_scored_reference_end(tmp_path):
+    class Goals:
+        def __init__(self, files, kin, device, src_fps):
+            self.x = torch.tensor(np.loadtxt(files[0], delimiter=",")[:, 0], device=device)
+            self.num_frames = len(self.x)
+
+        def goal(self, frames, width):
+            future = frames[:, None] + torch.arange(1, width + 1)
+            return self.x[future.clamp(max=self.num_frames - 1)] - self.x[frames, None]
+
+    motion = MOTIONS[0]
+    frames = next(rows for name, _, _, rows in synthesize_omni(robot="go2") if name == motion.source)
+    csv = tmp_path / "F01.csv"
+    np.savetxt(csv, frames[:, :19], delimiter=",", fmt="%.10f")
+    original = digest(csv)
+    library = Goals([csv], None, "cpu", 1 / DT)
+    goal = flat_goal_lookahead(motion, library, None, "cpu", csv.with_suffix(".json"), tmp_path, 3)
+    phases = torch.tensor([0, len(frames) - 3, len(frames) - 1])
+    expected = torch.arange(1, 4).to(library.x.dtype) * DT * motion.vx
+    torch.testing.assert_close(goal(phases), expected.expand(3, 3), atol=1e-7, rtol=1e-5)
+    torch.testing.assert_close(goal(phases)[:2, :2], library.goal(phases, 3)[:2, :2])
+    assert digest(csv) == original and library.num_frames == len(frames)
 
 
 def test_stairs_require_measured_ordered_support_in_both_directions():
