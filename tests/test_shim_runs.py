@@ -42,7 +42,8 @@ def test_explicit_profiles(assets, method):
     _, args, info, *_ = plan(arguments(method=method), assets)
     assert info["robot"] == "go2" and info["motion_set"] == "go2_omni_stairs_v1"
     assert info["task"].startswith("s_him_go2_" if method == "shim" else "himloco_go2_")
-    assert args.out.is_relative_to(assets / "s_him" / "go2" / "e02_main_baselines")
+    assert args.out.is_relative_to(assets / "s_him" / "go2" / "03_baselines" / "e02_main_baselines")
+    assert "__amp-omni15__s001" in args.out.name
     assert not assets.exists()
     args.amp_motion_set = "a1_procedural_omni"
     with pytest.raises(ValueError, match="AMP"):
@@ -62,6 +63,11 @@ def test_missing_or_mismatched_identity(assets):
                   dict(method="himloco"), dict(amp={"enabled": True}), dict(task="a1")):
         with pytest.raises(ValueError):
             verify_checkpoint({**sample, **error}, "go2", sample["joint_names"], args)
+
+
+def test_managed_auxiliary_clip_forwarding(assets):
+    _, args, _, _, _ = plan(arguments() + ["--aux-max-grad-norm", "10", "--max-grad-norm", "3"], assets)
+    assert (args.aux_max_grad_norm, args.max_grad_norm) == (10.0, 3.0)
 
 
 def test_distinct_runs(assets):
@@ -85,3 +91,41 @@ def test_distinct_runs(assets):
         with record_run(other, entry, cfg, train, repeat=True):
             raise RuntimeError("interrupted")
     assert json.loads((other.out / "manifest.json").read_text())["status"] == "failed"
+
+
+def test_canonical_alignment_layout_and_variant_isolation(assets):
+    with pytest.raises(SystemExit):
+        plan(["--robot", "go2", "--category", "ann_alignment", "--topic", "loss_budget_A0_A9",
+              "--tag", "A6", "--method", "shim", "--amp", "on", "--seed", "1", "--iterations", "10", "--dry-run"],
+             assets)
+
+    a0_argv = [
+        "--robot", "go2", "--category", "ann_alignment", "--topic", "loss_budget_A0_A9",
+        "--tag", "A0_base", "--purpose", "Baseline S-HIM before loss alignment",
+        "--method", "shim", "--amp", "on", "--amp-motion-set", "go2_supermimic_v1",
+        "--seed", "1", "--iterations", "10", "--no-actor-intra-feedback",
+        "--lr-schedule", "fixed", "--dry-run",
+    ]
+    a6_argv = [
+        "--robot", "go2", "--category", "ann_alignment", "--topic", "loss_budget_A0_A9",
+        "--tag", "A6_tau3_mean", "--purpose", "Align SwAV temperature and mean reduction",
+        "--change", "swap_temperature=3.0, swap_reduction=mean",
+        "--method", "shim", "--amp", "on", "--amp-motion-set", "go2_supermimic_v1",
+        "--seed", "1", "--iterations", "10", "--swap-temperature", "3.0",
+        "--swap-reduction", "mean", "--no-actor-intra-feedback", "--dry-run",
+    ]
+    _, a0_args, a0_info, a0_cfg, a0_train = plan(a0_argv, assets)
+    _, a6_args, a6_info, a6_cfg, a6_train = plan(a6_argv, assets)
+    assert a0_args.out.is_relative_to(assets / "s_him" / "go2" / "02_ann_alignment" / "loss_budget_A0_A9")
+    assert "_A0_base__shim__amp-smv1__s001" in a0_args.out.name
+    assert "_A6_tau3_mean__shim__amp-smv1__s001" in a6_args.out.name
+    assert a6_args.swap_temperature == 3.0 and a6_args.swap_reduction == "mean"
+    assert a6_args.actor_intra_feedback is False
+    assert a0_info["motion_set"] == "go2_supermimic_v1"
+
+    # Distinct variants (A0 vs A6) with the same seed under the same topic do not collide on lock
+    with record_run(a0_args, a0_info, a0_cfg, a0_train):
+        with record_run(a6_args, a6_info, a6_cfg, a6_train):
+            (a6_args.out / "validation.json").write_text(json.dumps({"status": "passed", "results": []}))
+        (a0_args.out / "validation.json").write_text(json.dumps({"status": "passed", "results": []}))
+    assert "Align SwAV temperature and mean reduction" in (a6_args.out / "README.md").read_text()

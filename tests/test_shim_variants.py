@@ -198,6 +198,76 @@ class SHIMVariantsTest(unittest.TestCase):
                     self.assertEqual(result["aux_microbatches"], 200 * passes)
                     self.assertEqual(result["aux_step_samples_min"], 102400)
 
+    def test_estimator_clip_and_preclip_statistics(self):
+        from graduation.experiments.blind import update_shim_estimator
+
+        class Probe(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.scale = torch.nn.Parameter(torch.tensor(0.0))
+
+            def auxiliary_loss(self, obs, successor, weight, **kwargs):
+                loss = self.scale * obs.mean()
+                return loss, loss.detach(), loss.detach()
+
+        obs = torch.tensor([2.0, 8.0])
+        for clip, expected_step, fraction in ((1.0, -2.0, 1.0), (5.0, -7.0, 0.5), (10.0, -10.0, 0.0)):
+            model = Probe()
+            params = list(model.parameters())
+            optimizer = torch.optim.SGD(params, lr=1.0)
+            stats = update_shim_estimator(
+                model, optimizer, params, obs, obs, samples=0, epochs=1, accumulation=1,
+                microbatch=1, swap_weight=1.0, estimator_stats="batch", diagnostics=False,
+                aux_max_grad_norm=clip,
+            )
+            self.assertAlmostEqual(model.scale.item(), expected_step, places=5)
+            self.assertEqual(stats["aux_grad_norm_mean"], 5.0)
+            self.assertEqual(stats["aux_grad_norm_max"], 8.0)
+            self.assertEqual(stats["aux_clip_fraction"], fraction)
+
+    def test_a6_auxiliary_loss_and_score_gradients_match_him_estimator(self):
+        import importlib.util
+        from unittest.mock import patch
+
+        from graduation.paths import HIM
+
+        spec = importlib.util.spec_from_file_location(
+            "him_reference", HIM / "rsl_rl/rsl_rl/modules/him_estimator.py")
+        upstream = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(upstream)
+        with torch.random.fork_rng(devices=[]):
+            torch.manual_seed(17)
+            reference = upstream.HIMEstimator(2, 45, temperature=3.0)
+            model = SHIM(45, 238, 12, swap_temperature=3.0, swap_reduction="mean", target_mode="himloco")
+            history = torch.randn(64, 90)
+            successor = torch.randn(64, 238)
+        model.target = reference.target
+        with torch.no_grad():
+            model.prototypes.copy_(reference.proto.weight)
+        original_log_softmax = torch.Tensor.log_softmax
+
+        def capture(traces):
+            def log_softmax(tensor, *args, **kwargs):
+                tensor.retain_grad()
+                traces.append(tensor)
+                return original_log_softmax(tensor, *args, **kwargs)
+            return log_softmax
+
+        actual_scores, reference_scores = [], []
+        with patch.object(model, "estimate_history", side_effect=lambda x, _: reference.encode(x)), \
+                patch.object(torch.Tensor, "log_softmax", capture(actual_scores)):
+            loss, velocity, swap = model.auxiliary_loss(history, successor, 1.0, estimator_stats="batch")
+            loss.backward()
+        with patch.object(torch.Tensor, "log_softmax", capture(reference_scores)), \
+                patch.object(reference.optimizer, "step"):
+            expected_velocity, expected_swap = reference.update(history, successor)
+        self.assertAlmostEqual(velocity.item(), expected_velocity, places=6)
+        self.assertAlmostEqual(swap.item(), expected_swap, places=7)
+        self.assertEqual((len(actual_scores), len(reference_scores)), (2, 2))
+        for actual, expected in zip(actual_scores, reference_scores, strict=True):
+            torch.testing.assert_close(actual, expected, atol=1e-7, rtol=1e-6)
+            torch.testing.assert_close(actual.grad / 3, expected.grad / 3, atol=1e-8, rtol=1e-5)
+
     def test_estimator_sampling_and_weighted_tail(self):
         from graduation.experiments.blind import update_shim_estimator
 

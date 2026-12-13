@@ -89,25 +89,39 @@ def graph(out, data):
                 'fill="white"/>' + "".join(elements) + "</svg>\n")
 
 
+def _robot_dir(out, robot):
+    for parent in out.parents:
+        if parent.name == robot:
+            return parent
+    raise ValueError(f"Robot mismatch in {out}")
+
+
 def report(out):
     """Link a run to its effective parameters, checkpoints and current source.
 
     --- [教学导读] ---
     源码链接用于定位实现。复现时应以对应历史权重、启动参数和代码版本为准。
+    支持新版五级分层目录（<robot>/<category>/<topic>/<run_id>）并兼容旧归档路径。
     """
     info = read(out / "manifest.json")
-    if info["robot"] != out.parents[3].name:
-        raise ValueError(f"Robot mismatch in {out}")
+    robot_dir = _robot_dir(out, info["robot"])
+    rel_parts = out.relative_to(robot_dir).parts
     args = read(out / "arguments.json") or read(out / "validation.json").get("arguments", {})
     saved = read(out / "config_snapshot.json")
     amp = saved.get("resolved_agent_config", {}).get("amp", {}).get("enabled", "unknown")
     task = info.get("task") or args.get("task")
     if task and f'_{info["robot"]}_' not in task:
         raise ValueError(f"Task mismatch in {out}")
-    lines = [f'# {info["robot"].upper()} / {info["experiment"]} / {out.parent.parent.name} / {out.name}', "",
+    header_parts = [info["robot"].upper(), *rel_parts]
+    lines = [f'# {" / ".join(header_parts)}', "",
              f'Status **{info["status"]}** · method **{info["method"]}** · seed {info.get("seed", args.get("seed", "unknown"))}',
              "", f'Task `{task or "unknown"}` · mode {info.get("mode", "historical")} · '
-             f'AMP {info.get("amp", args.get("amp", amp))}', ""]
+             f'AMP {info.get("amp", args.get("amp", amp))}'
+             + (f' (`{info["motion_set"]}`)' if info.get("motion_set") else ""), ""]
+    if info.get("purpose"):
+        lines.extend([f'**Purpose**: {info["purpose"]}', ""])
+    if info.get("change_vs_baseline"):
+        lines.extend([f'**Change vs baseline**: {info["change_vs_baseline"]}', ""])
     if info["robot"] == "a1" and out.name == "archive_reflex":
         lines.extend(["Historical A1 contact target: base. Body collision: trunk. Reset counts are not fall rates.", ""])
     if task in TASKS:
@@ -144,23 +158,40 @@ def index(robot_dir):
     """Refresh links for one robot, serializing concurrent writers.
 
     --- [教学导读] ---
-    不同种子可以并行运行。仅在更新机型目录页时加短锁，不占用训练循环。
+    不同种子或变体可以并行运行。仅在更新机型目录页时加短锁，不占用训练循环。
+    同时扫描新版五级分层目录与旧版四级归档目录。
     """
     with (robot_dir / ".index.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        lines = [f"# {robot_dir.name.upper()} runs", "", "|Experiment|Method|Seed|Run|Status|",
-                 "|---|---|---|---|---|"]
-        for path in sorted(robot_dir.glob("*/*/*/*/manifest.json")):
-            if not (path.parent / "README.md").exists():
+        lines = [f"# {robot_dir.name.upper()} runs", "",
+                 "|Category|Topic|Run|Method|AMP|Seed|Status|Purpose|",
+                 "|---|---|---|---|---|---|---|---|"]
+        seen = set()
+        manifests = sorted(set(robot_dir.glob("*/*/*/manifest.json")) | set(robot_dir.glob("*/*/*/*/manifest.json")))
+        for path in manifests:
+            run_dir = path.parent
+            if run_dir in seen or not (run_dir / "README.md").exists():
                 continue
-            e, method, seed, run = path.parent.relative_to(robot_dir).parts
-            lines.append(f'|{e}|{method}|{seed}|[{run}]({e}/{method}/{seed}/{run}/README.md)|{read(path)["status"]}|')
+            seen.add(run_dir)
+            info = read(path)
+            rel = run_dir.relative_to(robot_dir)
+            parts = rel.parts
+            cat = info.get("category") or parts[0]
+            topic = info.get("topic") or (parts[1] if len(parts) >= 3 else "")
+            amp_txt = info.get("amp_motion_set") or info.get("motion_set") or ("on" if info.get("amp") else "off")
+            seed = info.get("seed", "-")
+            purpose = str(info.get("purpose", "")).replace("|", "/")
+            lines.append(
+                f'|{cat}|{topic}|[{run_dir.name}]({rel.as_posix()}/README.md)|{info.get("method", "-")}'
+                f'|{amp_txt}|{seed}|{info.get("status", "-")}|{purpose}|'
+            )
         replace(robot_dir / "README.md", "\n".join(lines) + "\n")
 
 
 def refresh(out):
     try:
         report(out)
-        index(out.parents[3])
+        info = read(out / "manifest.json")
+        index(_robot_dir(out, info["robot"]))
     except Exception as error:
         print(f"Could not update report for {out}: {error}", file=sys.stderr)

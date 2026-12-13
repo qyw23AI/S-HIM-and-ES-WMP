@@ -70,7 +70,7 @@ def inspect_task(args, robot):
     cfg, train = load_config(args.task, args.num_envs)
     if cfg.asset.name != robot or args.amp_motions or args.warmstart_teacher:
         raise ValueError("Unverified robot, motion override or teacher")
-    if args.amp and (args.amp_motion_set not in {train["amp"]["motion_set"], "go2_procedural_omni"}
+    if args.amp and (args.amp_motion_set not in {train["amp"]["motion_set"], "go2_procedural_omni", "go2_supermimic_v1"}
                      or not args.amp_motion_set.startswith(robot + "_")):
         raise ValueError("AMP library does not match the task")
     asset = Path(cfg.asset.file.replace("{LEGGED_GYM_ROOT_DIR}", str(HIM / "legged_gym")))
@@ -114,28 +114,39 @@ def timestamp():
     return datetime.now(timezone.utc).isoformat()
 
 
+def _lock_key(info):
+    tag = info.get("exp_tag") or info.get("experiment") or "run"
+    method = str(info.get("method", "unknown")).replace("-", "_")
+    amp_part = "amp" if info.get("amp") else "noamp"
+    seed = int(info.get("seed", 0))
+    return f"{tag}__{method}__{amp_part}__s{seed:03d}"
+
+
 def check_existing(folder, info, repeat):
+    keys = ("mode", "checkpoint_sha256", "phase", "exp_tag", "method", "amp", "motion_set", "seed")
     for path in folder.glob("*/manifest.json"):
         entry = json.loads(path.read_text())
-        if entry.get("status") == "running":
+        same_identity = all(entry.get(key) == info.get(key) for key in ("exp_tag", "method", "amp", "seed"))
+        if entry.get("status") == "running" and same_identity:
             raise ValueError(f"Run marked active, inspect {path}")
         if (not repeat and entry.get("status") == "completed" and
-                all(entry.get(key) == info.get(key) for key in ("mode", "checkpoint_sha256", "phase"))):
+                all(entry.get(key) == info.get(key) for key in keys)):
             raise ValueError(f"Duplicate experiment, see {path}. Use --repeat for a new run.")
 
 
 @contextmanager
 def record_run(args, info, cfg, train, repeat=False):
-    """Reserve one local run per seed and expose interrupted runs for review.
+    """Reserve one local run per variant and seed, exposing interrupted runs for review.
 
     --- [教学导读] ---
-    同一方法和种子下互斥启动；重复实验也要新建目录，绝不覆盖已有检查点。
+    同一专题下按“变体 + 方法 + AMP + 种子”独立加锁，使 A0/A6/A9 同种子可并行启动；
+    相同配置重复实验必须新建目录，绝不覆盖已有检查点。
     """
     from .shim_reports import refresh
 
     out = args.out
     out.parent.mkdir(parents=True, exist_ok=True)
-    with (out.parent / ".lock").open("a") as lock:
+    with (out.parent / f".lock.{_lock_key(info)}").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         check_existing(out.parent, info, repeat)
         out.mkdir()

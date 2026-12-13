@@ -48,6 +48,20 @@ class BenchBlindCLITest(unittest.TestCase):
         with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
             self.parse("fully-snn", "--aux-samples", "0")
 
+    def test_auxiliary_clip_is_independent_and_restored(self):
+        from graduation.experiments.blind import resolve_shim_budget
+
+        task = ("--task", "s_him_go2_b0_reflex_climb")
+        saved = {"aux_budget": {"aux_max_grad_norm": 6.0}}
+        for extra, checkpoint, limit in (((), None, 1.0), ((), saved, 6.0),
+                                          (("--aux-max-grad-norm", "10"), saved, 10.0)):
+            args = self.parse(*task, "--max-grad-norm", "3", *extra)
+            resolve_shim_budget(args, checkpoint)
+            self.assertEqual((args.max_grad_norm, args.aux_max_grad_norm), (3.0, limit))
+        for invalid in ("0", "-1", "nan", "inf"):
+            with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+                self.parse(*task, "--aux-max-grad-norm", invalid)
+
     def test_full_rollout_defaults_and_explicit_resume_overrides(self):
         from graduation.experiments.blind import resolve_shim_budget
 

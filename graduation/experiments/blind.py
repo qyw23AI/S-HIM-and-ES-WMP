@@ -42,16 +42,23 @@ def resolve_shim_budget(args, checkpoint):
     args.aux_samples = saved.get("aux_samples", 0) if samples is None else samples
     args.aux_epochs = saved.get("aux_epochs", 1) if epochs is None else epochs
     args.aux_accumulation = 1 if accumulation is None and not args.paper_training else accumulation
+    if getattr(args, "aux_max_grad_norm", None) is None:
+        args.aux_max_grad_norm = saved.get("aux_max_grad_norm", 1.0)
+    if not 0 < args.aux_max_grad_norm < math.inf:
+        raise ValueError("Estimator gradient limit must be positive and finite")
 
 
 def update_shim_estimator(model, optimizer, parameters, histories, successors, *, samples,
-                          epochs, accumulation, microbatch, swap_weight, estimator_stats, diagnostics, graphs=None):
+                          epochs, accumulation, microbatch, swap_weight, estimator_stats, diagnostics,
+                          graphs=None, aux_max_grad_norm=1.0):
     """Cover the rollout in up to four balanced updates per pass unless explicitly overridden.
 
     --- [教学导读] ---
     samples 为零时取全量。每轮只打乱一次，让各遍学习相同的转移。先累加梯度，
     每组最后统一裁剪和更新。末组可能不足整批，按真实样本数加权。归一化和
     Sinkhorn 分配仍在微批内计算，因此不能把累积梯度当作整批统计完全等价。
+    裁剪阈值独立于 PPO。记录每次 Adam 更新前的全局 L2 梯度范数，裁剪比例
+    以更新次数为分母。统计随轮末汇总，避免为日志每步增加一次设备同步。
     """
     import torch
 
@@ -68,6 +75,7 @@ def update_shim_estimator(model, optimizer, parameters, histories, successors, *
     steps = 0
     visits = 0
     sums = histories.new_zeros(3, dtype=torch.float32)
+    norms = []
     metrics = {}
     for epoch in range(epochs):
         for group, chunks in zip(groups, batches):
@@ -87,11 +95,15 @@ def update_shim_estimator(model, optimizer, parameters, histories, successors, *
                     metrics.update(result[3])
                 sums += torch.stack((loss.detach(), regression.detach(), swap.detach())) * len(batch)
                 (loss * (len(batch) / len(group))).backward()
-            torch.nn.utils.clip_grad_norm_(parameters, 1.0, error_if_nonfinite=True)
+            norms.append(torch.nn.utils.clip_grad_norm_(parameters, aux_max_grad_norm, error_if_nonfinite=True))
             optimizer.step()
             steps += 1
     # [教学] 保留旧日志最后一批的读数，跨不同数据量比较时另看按样本加权均值。
-    avg = (sums / (count * epochs)).tolist()
+    norms = torch.stack(norms)
+    loss_mean, velocity_mean, swap_mean, grad_mean, grad_max, clip_fraction = torch.cat((
+        sums / (count * epochs),
+        torch.stack((norms.mean(), norms.max(), (norms > aux_max_grad_norm).float().mean())),
+    )).tolist()
     if visits != count * epochs:
         raise RuntimeError("Incomplete estimator pass over the requested transitions")
     metrics.update(aux_unique_samples=count, aux_sample_fraction=count / total,
@@ -99,8 +111,10 @@ def update_shim_estimator(model, optimizer, parameters, histories, successors, *
                    aux_microbatches=sum(map(len, batches)) * epochs,
                    aux_step_samples_min=min(map(len, groups)), aux_step_samples_max=max(map(len, groups)),
                    auxiliary_loss=float(loss.detach()), velocity_loss=float(regression.detach()),
-                   swap_loss=float(swap.detach()), auxiliary_loss_mean=avg[0],
-                   velocity_loss_mean=avg[1], swap_loss_mean=avg[2])
+                   swap_loss=float(swap.detach()), auxiliary_loss_mean=loss_mean,
+                   velocity_loss_mean=velocity_mean, swap_loss_mean=swap_mean,
+                   aux_grad_norm_mean=grad_mean, aux_grad_norm_max=grad_max,
+                   aux_clip_fraction=clip_fraction)
     return metrics
 
 
@@ -195,6 +209,12 @@ def run(args):
             if not args.eval:
                 from rsl_rl.algorithms.him_ppo import HIMPPO
 
+                if args.aux_max_grad_norm is None:
+                    args.aux_max_grad_norm = (checkpoint or {}).get("aux_budget", {}).get(
+                        "aux_max_grad_norm", model.estimator.max_grad_norm)
+                if not 0 < args.aux_max_grad_norm < math.inf:
+                    raise ValueError("Estimator gradient limit must be positive and finite")
+                model.estimator.max_grad_norm = args.aux_max_grad_norm
                 algorithm = dict(
                     himloco_algorithm_kwargs(defaults), learning_rate=args.learning_rate, schedule=args.lr_schedule,
                     desired_kl=args.desired_kl, entropy_coef=args.entropy_coef, max_grad_norm=args.max_grad_norm,
@@ -490,8 +510,12 @@ def run(args):
                              run_id=args.out.name)
             if rma:
                 state["rma_phase"] = args.rma_phase
+            if shim or himloco:
+                state["aux_budget"] = {"aux_max_grad_norm": args.aux_max_grad_norm}
             if shim:
-                state["aux_budget"] = {k: getattr(args, k) for k in ("aux_samples", "aux_epochs", "aux_accumulation")}
+                state["aux_budget"].update(
+                    {k: getattr(args, k) for k in ("aux_samples", "aux_epochs", "aux_accumulation")}
+                )
             state["joint_names"] = list(env.core.dof_names)
             if amp_enabled:
                 state["amp"] = {
@@ -766,7 +790,7 @@ def run(args):
                             samples=args.aux_samples, epochs=args.aux_epochs, accumulation=args.aux_accumulation,
                             microbatch=2048 if args.paper_training else 512, swap_weight=args.swap_weight,
                             estimator_stats="batch" if args.freeze_aux_estimator_stats else "adapt", diagnostics=due,
-                            graphs=graphs,
+                            graphs=graphs, aux_max_grad_norm=args.aux_max_grad_norm,
                         ))
                     else:
                         indices = torch.randperm(histories.shape[0] * histories.shape[1], device=args.device)

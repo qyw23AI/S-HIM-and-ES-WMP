@@ -95,6 +95,8 @@ def parse_args(argv=None, *, simulator=True):
                         help="Use balanced random sampling across envs and ticks for calibration")
     parser.add_argument("--learning-rate", type=float, help="PPO optimizer learning rate")
     parser.add_argument("--aux-learning-rate", type=float, help="Auxiliary estimator learning rate")
+    parser.add_argument("--aux-max-grad-norm", type=float,
+                        help="Independent estimator gradient limit (S-HIM default 1.0, ANN keeps its own default)")
     parser.add_argument("--snn-fusion", choices=("off", "grsn", "lif", "both"), default="off",
                         help="Opt into FP32 CUDA training kernels (requires Triton, default off)")
     parser.add_argument("--snn-temporal", action="store_true", help="Fuse the NLIF readout across ticks")
@@ -255,6 +257,11 @@ def parse_args(argv=None, *, simulator=True):
             parser.error("--aux-samples must be nonnegative")
         if any(x is not None and x < 1 for x in (args.aux_epochs, args.aux_accumulation)):
             parser.error("--aux-epochs and --aux-accumulation must be positive")
+    if args.aux_max_grad_norm is not None:
+        if args.method not in ("s-him", "himloco") or args.eval:
+            parser.error("--aux-max-grad-norm requires estimator training")
+        if not 0 < args.aux_max_grad_norm < float("inf"):
+            parser.error("--aux-max-grad-norm must be positive and finite")
     shim_only = (
         "actor_output_norm", "actor_type", "freeze_aux_estimator_stats", "balanced_calibration", "separate_grad_clip",
         "log_std_lr_scale", "swap_temperature", "swap_reduction", "target_mode", "ticks", "en_pop_dim",
