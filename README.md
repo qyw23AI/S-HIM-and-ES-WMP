@@ -1,7 +1,6 @@
 # 面向复杂障碍环境的脉冲强化学习四足机器人运动控制（毕设总控仓）
 
-**S-HIM 新实验以 Go2 为主。** [Go2 配置与结果](docs/S-HIM/go2/README.md) · [A1 历史对照](docs/S-HIM/a1/README.md) · [实验总导航](docs/S-HIM/README.md) · [ES-WMP](graduation/legacy/es_wmp/)
-
+**S-HIM 新实验以 Go2 为主。** [推进总记录与开跑前检查](docs/S-HIM/progress.md) · [Go2 配置与结果](docs/S-HIM/go2/README.md) · [A1 历史对照](docs/S-HIM/a1/README.md) · [实验总导航](docs/S-HIM/README.md) · [ES-WMP](graduation/legacy/es_wmp/)
 
 本仓库（`Graduation project`，Python 包名 `graduation`）是毕业设计 **唯一日常开发、实验探索、训练评测运行与论文撰写总控台**。S-HIM 以 **Unitree Go2** 为主平台，A1 用于历史对照。项目以四足机器人为载体、**NVIDIA Isaac Lab 2.3.2（Isaac Sim 5.1 / PhysX）** 为 GPU 高并发物理仿真底座，系统研究并实现两条互补的神经形态脉冲运动控制路线：
 
@@ -31,20 +30,20 @@
 Actor拼接当前45维观测、速度和latent，输入共64维。当前训练配置关闭额外12维跟踪误差输入。
 旧76维权重继续按保存的模型配置加载。
 
-Actor隐藏层为256/128，8个微步，默认隐藏层反馈关闭，D6保留隐藏层反馈。
+Actor隐藏层为256/128，8个微步。Go2 B0 和 D6 配置开启隐藏层反馈，12 月的 A1 五组对照与下一轮 Go2 对齐计划中的 S-HIM 关闭反馈。
 末层60个NLIF单元对微步膜电位取均值，经12组、每组5单元的读出输出12维连续动作，
 按默认关节角加0.25倍动作产生PD目标。Actor每次调用清零微步状态。
 估计器每次重算历史窗口，PPO梯度在估计器输出处截断；估计器由速度MSE与32原型SwAV更新。
 训练期特权Critic为512/256/128，输入238维。AMP判别器提供额外风格奖励，部署只保留估计器和Actor。
 
-主配置默认关闭净空奖励；楼梯/越障方向使用 `l1_dual` 双目标净空：平地抬脚 0.08 m，
+历史 rough 配置关闭摆动净空奖励。Go2 B0 使用 `l1_dual` 双目标净空，平地抬脚 0.08 m，
 前方台阶只需再高 0.03 m 的余量，总需求硬上限 0.20 m（避免旧前瞻把 12/16 cm 台阶
 叠成 25/30 cm 的不可达要求）。原 `l1_lookahead` 已删除。原D2/D6任务名继续用于兼容历史入口，
 新启动的同名任务配置已调整，复现实验应读取历史记录和检查点中的配置。
 
 ### S-HIM 历史 A1 基线（`s_him_a1_rough_cmdcur`）
 
-下表是当前代码的**默认值**，也是论文主表应使用的配置；改任何一项都需要同步更新这一节与单测。
+下表描述 A1 rough 历史任务。新一轮 Go2 的实验条件见[对齐计划](docs/S-HIM/progress.md#next)，论文报告按实际运行快照填写。
 
 | 类别 | 当前默认 |
 | :--- | :--- |
@@ -70,7 +69,7 @@ Actor隐藏层为256/128，8个微步，默认隐藏层反馈关闭，D6保留�
 | `swing_clearance` | `0.0` | 该历史版本关闭；D2/D3/D6 用 `l1_dual`（-1.0） |
 | `stumble` / `collision` | `0.0 / 0.0` | 对齐原版 |
 
-> **当前盲走主实验采用 Go2 B0。** 已实现为独立任务
+> **早期 Go2 B0 训练配置**，已实现为独立任务
 > `s_him_go2_b0_reflex_climb` / `himloco_go2_b0_reflex_climb`（A1 版本保留作参考）：
 > 共享 Go2 本体与 `go2_procedural_omni` AMP，叠加 `intra_feedback=True`、`l1_dual` 净空
 > （0.08/0.03/0.20）、`stumble=-0.5`、`lin_vel_z/base_height=-0.5`、15 s 重采样、
@@ -78,8 +77,10 @@ Actor隐藏层为256/128，8个微步，默认隐藏层反馈关闭，D6保留�
 > `entropy=0.002`；ANN 用固定 lr=8e-4 避免上游 KL 下限 1e-5 的塌陷。
 > 完整门控与变体见 [`docs/S-HIM-B0首轮中长训计划_2026-11-30.md`](docs/S-HIM-B0首轮中长训计划_2026-11-30.md)。
 
-Go2 任务为 `s_him_go2_rough`（S-HIM）与 `himloco_go2_amp_rough`（HIMLoco ANN 基线），
-AMP 预设为 `go2_procedural_omni`：在 `graduation/rl/amp.py` 中依据本地 Unitree Go2 URDF
+当前 Go2 B0 默认使用 15 段 `go2_omni_stairs_v1`。新采集的 11 段 `go2_supermimic_v1` 需显式选择并验证入口，详见[参考池版本](docs/S-HIM/progress.md#amp)。
+
+早期 Go2 任务为 `s_him_go2_rough`（S-HIM）与 `himloco_go2_amp_rough`（HIMLoco ANN 基线），
+当时的 AMP 预设为 `go2_procedural_omni`，依据本地 Unitree Go2 URDF
 以髋偏置 0.1934/0.0465 m、髋侧向连杆 0.0955 m、大小腿各 0.213 m 重算 IK 与关节速度。
 合成参考为全向对角小跑，运动学自洽性已由 IK↔FK 往返（<1e-7）与关节限位检查保证。
 Go2 目标机身高度与 AMP 参考站高统一为 0.30 m（宇树官方 0.25 m 对应高度奖励默认关闭）。
@@ -149,6 +150,8 @@ PYTHONPATH=. PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /home/qyw/miniconda3/envs/himloco/
 ```
 
 ### 2. 预检 Go2 盲走实验（himloco 环境）
+
+下例仅检查任务默认配置。R、A0、A6、A9 的数据池、训练参数与输出隔离需另按[开跑前检查](docs/S-HIM/progress.md#gates)核实。
 
 ```bash
 python scripts/train_shim.py --robot go2 --experiment e02_main_baselines --method shim --amp on --seed 1 --iterations 5000 --dry-run

@@ -1,5 +1,7 @@
 # S-HIM 实验中心
 
+**接手实验先读 [S-HIM 推进总记录](progress.md)。** 开始前核对[待办与历史问题](progress.md#gates)，每次启动、停训、恢复、评测或改方案后按[模板](progress.md#log)追加结果与证据，并更新页首进度。
+
 **先选机型，再选实验。** 新一轮盲走研究使用 Go2，A1 保留独立对照。运行时必须核对资产、任务、AMP 和输出路径。旧排期不决定新任务的机型。
 
 |入口|定位|历史批次|
@@ -14,14 +16,14 @@
 
 [Go2 主基线](go2/e02_main_baselines.md) · [Go2 消融](go2/ablations.md) · [Go2 全部运行](../../runs/s_him/go2/README.md) · [A1 历史批次](a1/e02_main_baselines.md) · [验收清单](acceptance.md)
 
-在总仓根目录和 himloco 环境运行 [训练入口](../../scripts/train_shim.py)。以下命令只检查配置，不启动仿真，不新建结果目录。
+在总仓根目录和 himloco 环境运行 [训练入口](../../scripts/train_shim.py)。以下命令只检查任务默认配置，不启动仿真，不新建结果目录。它默认选用 15 段池，不能直接作为[下一轮对齐实验](progress.md#next)的启动命令。
 
 ```bash
 python scripts/train_shim.py --robot go2 --experiment e02_main_baselines \
   --method shim --amp on --seed 1 --iterations 5000 --dry-run
 ```
 
-- 确认输出中为 Go2、指定任务、正确的 AMP 库、关节顺序、模式和结果路径。去掉 `--dry-run` 才开始无界面训练。
+- 确认输出中为 Go2、指定任务、正确的 AMP 库、关节顺序、模式和结果路径。正式启动前还需核对该变体的生效参数。
 - `--robot` 必填。主方法选 `shim`，对照组选 `ann`、`ppo-mlp` 或 `fully-snn`。显式给出 `--amp on` 或 `--amp off`。FullySNN 可指定 `--rma-phase policy` 或 `adaptation`，后者必须给出匹配的前序权重，默认是 joint。
 - 从头训练不传权重。续训使用 `--checkpoint 文件路径`，`--iterations` 表示追加轮数。评测加 `--eval --amp off`，从另一个运行目录读取权重。原权重不会被覆盖。
 - 同一输出根目录、实验、方法与种子下存在进行中的运行时拒绝再启动。已完成同模式、同起点的重复实验需显式加 `--repeat`。不同服务器的本地磁盘没有共享锁。主机异常断电后请先查进程，不能凭 running 字样判断训练仍在运行。
