@@ -182,14 +182,14 @@ def check_motion(motion, data, thresholds, *, approach=False, full_course=True):
     return metrics
 
 
-def full_cycles(data, *, period_frames=None):
-    """Crop to complete, physically observed gait cycles between repeated FL touchdowns.
+def full_cycles(data, *, period_frames=None, leg=0):
+    """Crop to complete, physically observed gait cycles between repeated touchdowns of one leg.
 
     --- [教学导读] ---
     周期平地参考给出步频先验。允许实测周期偏离四分之一，取最长的连续同相落脚段，
     避免把摆动中的短暂擦地或最后半步当成周期边界。原始采样时钟与关节状态保持实测值。
     """
-    loaded = (data["support"][..., 0] > 8).sum(axis=1) >= 2
+    loaded = (data["support"][..., leg] > 8).sum(axis=1) >= 2
     touchdowns = np.flatnonzero(~loaded[:-1] & loaded[1:]) + 1
     # [教学] 制动颤振可在几毫秒内多次改变受力。间隔过短的信号不算一个支撑周期。
     onsets = []
@@ -234,7 +234,7 @@ def shortlist(directory, candidates, duplicate_threshold):
         path = directory / f"{entry['id']}.npz"
         with np.load(path, allow_pickle=False) as data:
             signature = data["cycle_signature"]
-        if any(min(np.sqrt(np.mean((np.roll(signature, phase, axis=0) - other)**2)) for phase in (-2, -1, 0, 1, 2))
+        if any(min(np.sqrt(np.mean((np.roll(signature, phase, axis=0) - other)**2)) for phase in range(len(signature)))
                < duplicate_threshold for other in signatures):
             continue
         signatures.append(signature)

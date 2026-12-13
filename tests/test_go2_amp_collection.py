@@ -368,3 +368,14 @@ def test_ascent_shaping_gradient_and_course_limits():
     cost.sum().backward()
     assert feet.grad[1, 0, 2] < 0 and feet.grad[1, 0, 0] > 0
     assert ascent_cost(feet.detach() + torch.tensor([0., 0., .15]), .10).max() < .01
+
+
+def test_touchdown_anchor_preserves_physics_and_leg_order():
+    data = flat_rollout()
+    data["support"][..., 0] = 0.
+    assert full_cycles(data)[0] is None
+    clip, signature = full_cycles(data, leg=1)
+    assert signature.shape == (32, 12)
+    assert not clip["support"][..., 0].any()
+    assert (clip["support"][[0, -1], :, 1] > 8).all()
+    np.testing.assert_array_equal(clip["frames"], data["frames"][20:20 + len(clip["frames"])])

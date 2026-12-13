@@ -249,6 +249,18 @@ def evaluate(args, env, mdp, library, checkpoint, options):
                 cut, signature, interval = stable_window(motion, data, options.thresholds, period_frames)
             else:
                 cut, signature = full_cycles(data, period_frames=period_frames)
+            anchor = 0
+            if env.stair_approach and motion.riser > 0:
+                # [教学] 同一段完整闭环可从不同腿落地开始截取，不移动关节数据和接触力的对应时刻。
+                for leg in range(4):
+                    trial, cycle = full_cycles(data, leg=leg)
+                    if trial is None:
+                        continue
+                    verdict = check_motion(motion, trial, {**options.thresholds, "min_control_frames": 36},
+                                           approach=True, full_course=False)
+                    if verdict["passed"]:
+                        cut, signature, anchor = trial, cycle, leg
+                        break
             if cut is None:
                 discarded["no_stable_window" if long_flat else "incomplete_gait_cycles"] += 1
                 continue
@@ -262,6 +274,8 @@ def evaluate(args, env, mdp, library, checkpoint, options):
                 "dynamics_sha256": settings["dynamics_sha256"], "thresholds_sha256": options.thresholds_sha256,
                 "stair_approach": env.stair_approach, "goal_boundary": goal_boundary,
                 "reference_period_frames": period_frames}
+            if env.stair_approach and motion.riser > 0:
+                provenance["touchdown_leg"] = LEGS[anchor]
             if long_flat:
                 provenance["episode_steps_inclusive"] = interval
                 provenance["episode_failures"] = trials[-1]["failures"]
