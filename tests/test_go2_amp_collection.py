@@ -303,3 +303,26 @@ def test_training_goals_continue_across_last_frame(tmp_path):
     assert library.num_frames == 1001
     assert np.allclose(np.diff(library.rows[:, 0]), .02)
     assert library.goal(np.array([1000]), 10).tolist() == [list(range(1, 11))]
+
+
+def test_one_verified_window_releases_training_slot(tmp_path):
+    queue = object.__new__(Queue)
+    queue.thresholds = tmp_path / "thresholds.json"
+    write_json(queue.thresholds, {})
+    model = tmp_path / "last.pt"
+    model.write_bytes(b"snapshot")
+    filtered = tmp_path / "filtered"
+    filtered.mkdir()
+    clip = tmp_path / "clip"
+    clip.write_bytes(b"measured")
+    key = digest(clip)
+    clip.rename(filtered / (key + ".npz"))
+    write_json(filtered / "index.json", {"candidates": [{"id": key, "metrics": {"passed": True},
+                                                        "checkpoint_sha256": digest(model)}]})
+    write_json(tmp_path / "evaluation.json", {"motion": "F01", "seed": 1, "thresholds_sha256": digest(queue.thresholds),
+        "checkpoint_sha256": digest(model), "iteration": 1250, "ranking": [0], "passed": False,
+        "retained": [key], "new_qualifying_candidates": 1})
+    current = dict(latest=str(model), best=None)
+    outcome = queue.transition("F01", current, tmp_path, {"stage": "evaluate", "seed": 1}, tmp_path, 0)
+    assert outcome == ("ready_for_mujoco_review", False)
+    assert current["status"] == "auto_pass" and digest(tmp_path / "best.pt") == digest(model)

@@ -223,6 +223,11 @@ class Queue:
             for action in self.state["pending"]:
                 if action in self.active or (not flat_done and not action.startswith("F")):
                     continue
+                # [教学] 外部卡独占首段，整份优化器断点原子转入后才允许本地接手。
+                if actions[action].get("external_first_slice"):
+                    checkpoint = self.root / "actions" / action / "external" / "training" / "last.pt"
+                    if not checkpoint.is_file():
+                        continue
                 job = actions[action].get("inflight")
                 if gpu and job and job["gpu"] != gpu and job["gpu"] in self.gpus:
                     continue
@@ -336,12 +341,12 @@ class Queue:
                 raise RuntimeError("Selected checkpoint hash changed before collection")
             filtered = directory / "filtered"
             filtered.mkdir(exist_ok=True)
-            extra = ["--filtered", filtered] if stage == "collect" else []
+            extra = ["--filtered", filtered]
             if action.startswith("F"):
-                extra.append("--long-flat" if stage == "collect" else "--cyclic-flat-goals")
+                extra.append("--long-flat")
             command = backend(self.root, action, "rollout", folder, folder / "evaluation.json", *extra,
                 "--checkpoint", picked, "--threshold-file", self.thresholds, "--seed", seed,
-                "--num-envs", 16 if stage == "collect" else 12)
+                "--num-envs", 29 if action.startswith("F") else 16)
         code = run_command(command, self.root, gpu, folder / "run.log", lock_fd=self.lease)
         return self.commit_transition(action, current, directory, event, folder, code)
 
@@ -390,10 +395,20 @@ class Queue:
             if current["best"] is None or entry["ranking"] < current["best"]["ranking"]:
                 copy_atomic(Path(current["latest"]), directory / "best.pt")
                 current["best"] = entry
+            # [教学] 整段漂移仍在报告中保留。独立裁剪片段通过完整物理门槛即可送审。
+            if result.get("retained") and result.get("new_qualifying_candidates"):
+                candidates = load(directory / "filtered/index.json")["candidates"]
+                if not any(c["id"] in result["retained"] and c["checkpoint_sha256"] == entry["checkpoint_sha256"]
+                           and c["metrics"]["passed"] and digest(directory / "filtered" / (c["id"] + ".npz")) == c["id"]
+                           for c in candidates):
+                    raise RuntimeError("No verified clip for this checkpoint")
+                copy_atomic(Path(current["latest"]), directory / "best.pt")
+                current.update(best=entry, qualified_best=entry, status="auto_pass", final_evaluation=str(evaluation))
+                return "ready_for_mujoco_review", False
             if result["passed"] and (current["qualified_best"] is None or entry["ranking"] < current["qualified_best"]["ranking"]):
                 current["qualified_best"] = entry
             current["streak"] = current["streak"] + 1 if result["passed"] else 0
-            if current["streak"] >= 3:
+            if current["streak"] >= 3 and "new_qualifying_candidates" not in result:
                 current.update(stage="collect", status="pending")
             elif current["iteration"] >= current["budget"]:
                 return "budget_without_convergence", self.train_retry(action, current, "budget_without_convergence")
@@ -403,7 +418,7 @@ class Queue:
         if result and result["checkpoint_sha256"] != current["qualified_best"]["checkpoint_sha256"]:
             raise RuntimeError("Collection checkpoint identity changed")
         current["collect_count"] += 1
-        if result and len(result["retained"]) >= 3:
+        if result and result["retained"]:
             current.update(status="auto_pass", final_evaluation=str(evaluation))
             return "ready_for_mujoco_review", False
         if current["collect_count"] >= 4:
