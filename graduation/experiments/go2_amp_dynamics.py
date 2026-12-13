@@ -12,6 +12,7 @@ import sys
 
 from graduation.paths import HIM
 from graduation.sim.himloco import prepare_blind_asset
+from graduation.experiments.go2_amp_approach import FIRST_RISER_X, START_POSITIONS, plan_view
 from graduation.experiments.go2_amp_references import EDGE, JOINTS, TREAD, digest
 
 
@@ -22,8 +23,11 @@ LAST_TREAD = 9
 LINK_TOLERANCES = {"mass": 1e-6, "inertia": 1e-7, "com_position": 1e-7, "com_orientation": 5e-6}
 
 
-def stair_treads(riser):
+def stair_treads(riser, *, approach=False):
     """Describe the exact tread boxes shared by the PhysX and MuJoCo scenes."""
+    if approach:
+        yield from plan_view(riser)
+        return
     bottom = min(riser * FIRST_TREAD, riser * LAST_TREAD) - .25
     for index in range(FIRST_TREAD, LAST_TREAD + 1):
         top = riser * index
@@ -172,7 +176,7 @@ def snapshot(robot, sensor, cfg, legacy, source_hash, joint_ids):
             "shape_material_values": sorted({tuple(row) for row in shape_material})}
 
 
-def measure_stairs(riser, origin):
+def measure_stairs(riser, origin, *, approach):
     """Verify fixed colliders and tread elevations from the loaded USD stage."""
     import numpy as np
     from isaaclab.sim import get_current_stage
@@ -181,8 +185,8 @@ def measure_stairs(riser, origin):
     stage = get_current_stage()
     cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_])
     measurements = []
-    for index in range(FIRST_TREAD, LAST_TREAD + 1):
-        path = f"/World/envs/env_0/Tread_{index - FIRST_TREAD}"
+    for number, (index, position, size) in enumerate(stair_treads(riser, approach=approach)):
+        path = f"/World/envs/env_0/Tread_{number}"
         prim = stage.GetPrimAtPath(path)
         mesh = stage.GetPrimAtPath(f"{path}/geometry/mesh")
         if not prim or not mesh or not mesh.HasAPI(UsdPhysics.CollisionAPI) or prim.HasAPI(UsdPhysics.RigidBodyAPI):
@@ -190,15 +194,17 @@ def measure_stairs(riser, origin):
         box = cache.ComputeWorldBound(mesh).ComputeAlignedRange()
         low, high = (np.asarray(value) - origin for value in (box.GetMin(), box.GetMax()))
         actual = [float(low[0]), float(high[0]), float(low[1]), float(high[1]), float(high[2])]
-        expected = [EDGE + index * TREAD, EDGE + (index + 1) * TREAD,
-                    -FLIGHT_WIDTH / 2., FLIGHT_WIDTH / 2., riser * index]
+        x, y, z = position
+        dx, dy, dz = (diameter / 2 for diameter in size)
+        expected = [x - dx, x + dx, y - dy, y + dy, z + dz]
         if not np.allclose(actual, expected, atol=2e-5, rtol=0):
             raise RuntimeError(f"Common dynamics mismatch: stair {actual} != {expected}")
         measurements.append({"tread": index, "bounds_xxyyz": actual})
     return measurements
 
 
-def make_runtime(motion, legacy, cfg, source_hash, mjcf, expected):
+def make_runtime(motion, legacy, cfg, source_hash, mjcf, expected, *, approach=False,
+                 training_args=None, restored_levels=None):
     """Construct an isolated SuperMimic simulator with the resolved nominal plant.
 
     --- [教学导读] ---
@@ -211,6 +217,8 @@ def make_runtime(motion, legacy, cfg, source_hash, mjcf, expected):
     from isaaclab.sensors import ContactSensorCfg
     from trackerTask.supermimic import robots
     from trackerLab.tracker_env.supermimic import env as module
+    if approach and training_args is not None:
+        from trackerLab.tracker_env.mdp.supermimic_terrain import update_terrain_levels
 
     native_robot = robots.get_robot
     native_spec = native_robot("go2")
@@ -249,15 +257,25 @@ def make_runtime(motion, legacy, cfg, source_hash, mjcf, expected):
     class TrackingSim(module.TrackingSim):
         def __init__(self, sim_cfg, num_envs, library, mdp, **kwargs):
             material = sim_cfg.physics_material
+            self.stair_approach = approach
+            self.curriculum = approach and training_args is not None and not kwargs.get("eval_mode", False)
+            if self.curriculum:
+                self.lesson_levels = (restored_levels.to(sim_cfg.device) if restored_levels is not None else
+                                      torch.randint(2, (num_envs,), device=sim_cfg.device))
+                self.lesson_starts = torch.searchsorted(library.root_p[:, 0].contiguous(),
+                    torch.tensor(START_POSITIONS, device=sim_cfg.device))
+                self.launch_probe = torch.zeros(num_envs, dtype=torch.bool, device=sim_cfg.device)
+                self.curriculum_finished = 0
+                training_args.stair_curriculum_levels = self.lesson_levels
             scene = module.SuperMimicSceneCfg(num_envs=num_envs, env_spacing=7.0)
             scene.ground = AssetBaseCfg(prim_path="/World/ground", spawn=sim_utils.GroundPlaneCfg(
                 physics_material=material)) if not motion.riser else None
             if motion.riser:
-                for index, position, size in stair_treads(motion.riser):
+                for number, (_, position, size) in enumerate(stair_treads(motion.riser, approach=approach)):
                     tread = sim_utils.CuboidCfg(size=size,
                         collision_props=sim_utils.CollisionPropertiesCfg(), physics_material=material)
-                    setattr(scene, f"tread_{index + abs(FIRST_TREAD)}", AssetBaseCfg(
-                        prim_path=f"{{ENV_REGEX_NS}}/Tread_{index + abs(FIRST_TREAD)}", spawn=tread,
+                    setattr(scene, f"tread_{number}", AssetBaseCfg(
+                        prim_path=f"{{ENV_REGEX_NS}}/Tread_{number}", spawn=tread,
                         init_state=AssetBaseCfg.InitialStateCfg(pos=position)))
             scene.contacts = ContactSensorCfg(prim_path="{ENV_REGEX_NS}/Robot/.*", update_period=0., history_length=1)
             mdp.obs_noise.zero_()
@@ -279,6 +297,39 @@ def make_runtime(motion, legacy, cfg, source_hash, mjcf, expected):
             self.contract["shape_material_values"] = measured_material
             self.contract["friction_interval"] = [float(wanted.min()), float(wanted.max())]
             if motion.riser:
-                self.contract["stair_geometry"] = measure_stairs(motion.riser, self.env_origins[0].cpu().numpy())
+                self.contract["stair_geometry"] = measure_stairs(motion.riser, self.env_origins[0].cpu().numpy(),
+                                                               approach=approach)
+                if approach:
+                    self.contract["first_riser_x_m"] = FIRST_RISER_X
+            if self.curriculum:
+                self.contract["stair_curriculum"] = {"start_positions_m": START_POSITIONS,
+                    "goal_x_m": 1.62, "launch_probe_fraction": .10,
+                    "initial_histogram": torch.bincount(self.lesson_levels, minlength=len(START_POSITIONS)).cpu().tolist()}
+
+        def _reset(self, env_ids, frame_ids=None, initialize_context=False):
+            if self.curriculum and frame_ids is None and len(env_ids):
+                jitter = torch.randint(0, 7, (len(env_ids),), device=self.device)
+                probe = torch.rand(len(env_ids), device=self.device) < .10
+                self.launch_probe[env_ids] = probe
+                level = torch.where(probe, len(START_POSITIONS) - 1, self.lesson_levels[env_ids])
+                frame_ids = self.lesson_starts[level] + jitter
+            return super()._reset(env_ids, frame_ids, initialize_context)
+
+        def _update_bin_returns(self, finished, terminated):
+            super()._update_bin_returns(finished, terminated)
+            if self.curriculum:
+                # [教学] 沿用 TrackerLab 的晋降规则。这里改变的是起点与需连续通过的级数，台阶高度固定。
+                pos = self.robot.data.root_link_pos_w[finished] - self.env_origins[finished]
+                valid = ~self.launch_probe[finished]
+                fell = terminated[finished] & valid
+                completed_reference = self.f[finished] >= self.motion.clip_end[0]
+                success = valid & completed_reference & ~fell & (pos[:, 0] >= 1.62) & (pos[:, 1].abs() <= .65)
+                self.lesson_levels[finished] = update_terrain_levels(self.lesson_levels[finished], success, fell,
+                                                                      len(START_POSITIONS) - 1)
+                previous = self.curriculum_finished
+                self.curriculum_finished += len(finished)
+                if self.curriculum_finished // 10000 > previous // 10000:
+                    print("Stair curriculum level counts:",
+                          torch.bincount(self.lesson_levels, minlength=len(START_POSITIONS)).cpu().tolist(), flush=True)
 
     return spec, TrackingSim, module.launch_simulation, make_sim

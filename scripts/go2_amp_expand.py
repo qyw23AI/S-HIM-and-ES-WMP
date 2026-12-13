@@ -6,7 +6,9 @@
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+import fcntl
 import os
 from pathlib import Path
 import shutil
@@ -15,7 +17,7 @@ import subprocess
 import sys
 import time
 
-from go2_amp_queue import load
+from go2_amp_queue import backend, load, run_command
 
 from graduation.experiments.go2_amp_references import digest, write_json
 
@@ -120,16 +122,90 @@ def expand(root, gpus, previous, release):
             os.kill(parent, signal.SIGCONT)
 
 
+def update_stair_course(root, gpus, previous, release):
+    """Change the unstarted stair phase after the currently running flat slices exit."""
+    receipts = root / "approach-raw"
+    manifest = load(receipts / "references.json")
+    audit = load(receipts / "stair-mujoco-geometry.json")
+    if (len(manifest["motions"]) != 5 or set(manifest["motions"]) != set(audit["motions"]) or
+            any(audit["motions"][key]["csv_sha256"] != row["csv_sha256"] for key, row in manifest["motions"].items())):
+        raise ValueError("Revised stair geometry does not match the five source references")
+    parent = old_controller(root, previous, gpus)
+    queue = root / "queue.json"
+    os.kill(parent, signal.SIGSTOP)
+    replaced = False
+    try:
+        state = load(queue)
+        if (state["paused"] or state["worker_gpus"] != gpus or any(
+                row["status"] != "pending" or row["history"] or row["inflight"]
+                for key, row in state["actions"].items() if key.startswith(("U", "D")))):
+            raise ValueError("The running queue has already entered stairs or is paused")
+        workers = []
+        for pid, (ppid, status) in processes().items():
+            if ppid != parent or status.startswith("Z"):
+                continue
+            try:
+                command = Path(f"/proc/{pid}/cmdline").read_bytes()
+            except FileNotFoundError:
+                continue
+            if b"go2_amp_backend.py" in command and os.fsencode(root / "actions") in command:
+                workers.append(pid)
+        shutil.copyfile(queue, root / f"queue-before-{release}.json")
+        write_json(root / f"course-handoff-{release}.json", {"old_controller_pid": parent,
+            "finishing_backend_pids": workers, "approach_sha256": digest(receipts / "references.json"),
+            "created_utc": datetime.now(timezone.utc).isoformat()})
+        while True:
+            table = processes()
+            if not any(pid in table and not table[pid][1].startswith("Z") for pid in workers):
+                break
+            time.sleep(5.)
+        layout = root / f"course-layout-{release}"
+        layout.mkdir()
+        with (layout / "layout.lock").open("a") as lease:
+            fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+            def check(case):
+                action, gpu = case
+                folder = layout / action
+                folder.mkdir()
+                result = folder / "layout.json"
+                command = backend(root, action, "probe-course", folder, result, "--num-envs", 2)
+                if run_command(command, root, gpu, folder / "run.log", lock_fd=lease.fileno()) or not result.is_file():
+                    raise RuntimeError(f"PhysX scene-only check failed: {folder}")
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                list(pool.map(check, zip(("U03", "D02"), gpus[:2])))
+        if old_controller(root, previous, gpus) != parent:
+            raise RuntimeError("The queue controller changed during the stair-course handoff")
+        os.kill(parent, signal.SIGTERM)
+        os.kill(parent, signal.SIGCONT)
+        replaced = True
+        with (root / "queue.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        script = Path(__file__).with_name("go2_amp_queue.py")
+        switches = [] if state["compile"] else ["--no-compile"]
+        print("Previous flat slices exited naturally; starting the revised course queue", flush=True)
+        subprocess.run([sys.executable, str(script), str(root), "--release", release, "--stair-release",
+                        *switches, "--gpus", *gpus], check=True)
+        subprocess.run([sys.executable, str(script.with_name("go2_amp_review.py")), str(root), "render-ready"],
+                       env={**os.environ, "MUJOCO_GL": "egl", "CUDA_VISIBLE_DEVICES": gpus[0]}, check=True)
+    finally:
+        if not replaced:
+            os.kill(parent, signal.SIGCONT)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("root", type=lambda value: Path(value).resolve())
     parser.add_argument("--previous", required=True, type=lambda value: Path(value).resolve())
     parser.add_argument("--release", required=True)
     parser.add_argument("--gpus", nargs=4, required=True)
+    parser.add_argument("--update-stair-course", action="store_true")
     args = parser.parse_args()
     if len(set(args.gpus)) != 4:
         parser.error("Supply four distinct GPU UUIDs")
-    expand(args.root, args.gpus, args.previous, args.release)
+    operation = update_stair_course if args.update_stair_course else expand
+    operation(args.root, args.gpus, args.previous, args.release)
 
 
 if __name__ == "__main__":

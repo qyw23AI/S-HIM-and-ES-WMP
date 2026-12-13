@@ -15,7 +15,7 @@ from graduation.experiments.go2_amp_dynamics import (
 from graduation.experiments.go2_amp_references import JOINTS, MOTIONS, digest, write_json
 
 
-def setup(mode, args, trackerlab, motion_file, cache, expected_path):
+def setup(mode, args, trackerlab, motion_file, cache, expected_path, *, restored_levels=None):
     """Build one simulator process and bind its single reference and nominal contract."""
     from isaaclab.app import AppLauncher
 
@@ -25,14 +25,17 @@ def setup(mode, args, trackerlab, motion_file, cache, expected_path):
     legacy, cfg, source_hash = him_config(args.num_envs, args.device, cache)
     if mode == "reference":
         return app, legacy, cfg, source_hash
-    receipt = json.loads((motion_file.parent / "references.json").read_text())["motions"][motion_file.stem]
+    manifest = json.loads((motion_file.parent / "references.json").read_text())
+    receipt = manifest["motions"][motion_file.stem]
     if digest(motion_file) != receipt["config_sha256"] or digest(motion_file.with_suffix(".csv")) != receipt["csv_sha256"]:
         raise RuntimeError("Reference snapshot changed")
     mjcf = cache / "go2_kinematics.xml"
     exact_kinematics(cfg.robot.spawn.asset_path, mjcf)
     expected = json.loads(expected_path.read_text())["nominal"] if expected_path else None
     motion = next(m for m in MOTIONS if m.id == motion_file.stem)
-    spec, tracking, launch, make_sim = make_runtime(motion, legacy, cfg, source_hash, mjcf, expected)
+    approach = "first_riser_x" in manifest
+    spec, tracking, launch, make_sim = make_runtime(motion, legacy, cfg, source_hash, mjcf, expected,
+        approach=approach, training_args=args if mode == "train" else None, restored_levels=restored_levels)
     return app, spec, tracking, launch, make_sim
 
 
@@ -153,10 +156,15 @@ def train(args, trackerlab, cache, parity):
     receipt = json.loads(parity.read_text())
     if not receipt.get("passed"):
         raise RuntimeError("Nominal dynamics parity has not passed")
+    restored = None
     if args.resume:
         checkpoint = torch.load(args.resume, map_location="cpu", weights_only=False)
         verify_checkpoint(checkpoint, args.reference_sha256, args.dynamics_sha256)
-    configured = setup("tracker", args, trackerlab, Path(args.motion_config), cache, parity)
+        restored = checkpoint["args"].get("stair_curriculum_levels")
+        if restored is not None and (restored.shape != (args.num_envs,) or restored.dtype != torch.long or
+                                     bool(((restored < 0) | (restored > 5)).any())):
+            raise ValueError("Stair start curriculum state is malformed or has a different environment count")
+    configured = setup("train", args, trackerlab, Path(args.motion_config), cache, parity, restored_levels=restored)
     app, _, tracking, launch, make_sim = configured
     from trackerLab.algorithms.supermimic.runner import train as run
 
@@ -190,6 +198,29 @@ def rollout(options):
         evaluate(args, env, mdp, library, ck, options)
 
 
+def probe_course(options):
+    """Verify one PhysX landing reset and loaded stair geometry without running policy training."""
+    import torch
+
+    args = argparse.Namespace(device="cuda:0", num_envs=options.num_envs)
+    configured = setup("tracker", args, options.trackerlab, options.motion_config, options.cache, options.parity)
+    mdp, library, task, context, tracking = make_tracking(args, configured, options.motion_config)
+    with context as sim:
+        env = tracking(sim.cfg, args.num_envs, library, mdp, task_cfg=task, eval_mode=True)
+        env.reset(frame_ids=torch.zeros(args.num_envs, dtype=torch.long, device=args.device))
+        data = env.robot.data
+        root = (data.root_link_pos_w[0] - env.env_origins[0]).cpu().tolist()
+        feet_ids = [env.robot.body_names.index(f"{leg}_foot") for leg in ("FL", "FR", "RL", "RR")]
+        feet = (data.body_link_pos_w[0, feet_ids] - env.env_origins[0]).cpu().tolist()
+        velocity = float(data.root_link_lin_vel_w[0].norm())
+        if (not env.stair_approach or env.contract["first_riser_x_m"] - root[0] < 1.2 or velocity > .035 or
+                len(env.contract["stair_geometry"]) != 7 or max(abs(p[2] - .022) for p in feet) > .005):
+            raise RuntimeError("Common dynamics mismatch: invalid PhysX start on the level platform")
+        write_json(options.output, {"root_m": root, "feet_m": feet, "initial_speed_m_s": velocity,
+            "nominal_friction": env.contract["friction_interval"], "geometry": env.contract["stair_geometry"],
+            "reference_sha256": digest(options.motion_config.with_suffix(".csv"))})
+
+
 def training_args(options):
     """Resolve the shared Go2 gait recipe and smaller explicit pilot resources."""
     n, steps = options.num_envs, options.iterations
@@ -214,11 +245,12 @@ def main():
     compare = commands.add_parser("compare")
     for field in ("reference", "tracker", "output"):
         compare.add_argument(field, type=Path)
-    for name in ("probe", "train", "rollout"):
+    for name in ("probe", "train", "rollout", "probe-course"):
         sub = commands.add_parser(name)
         for field in ("trackerlab", "motion-config", "cache", "output"):
             sub.add_argument(f"--{field}", type=Path, required=True)
-        sub.add_argument("--num-envs", type=int, default={"probe": 1, "train": 4096, "rollout": 12}[name])
+        sub.add_argument("--num-envs", type=int, default={"probe": 1, "train": 4096, "rollout": 12, "probe-course": 1}[name])
+    commands.choices["probe-course"].add_argument("--parity", type=Path, required=True)
     sub = commands.choices["probe"]
     sub.add_argument("--reference", action="store_true")
     sub = commands.choices["train"]
@@ -243,6 +275,8 @@ def main():
         probe(nominal, args.output, args.trackerlab, args.motion_config, args.cache, args.reference)
     elif args.command == "train":
         train(training_args(args), args.trackerlab, args.cache, args.parity)
+    elif args.command == "probe-course":
+        probe_course(args)
     else:
         rollout(args)
 

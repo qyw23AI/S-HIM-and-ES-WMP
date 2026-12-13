@@ -2,6 +2,7 @@ import json
 
 import numpy as np
 
+from graduation.experiments.go2_amp_approach import FIRST_RISER_X, START_POSITIONS
 from graduation.experiments.go2_amp_quality import (
     DEFAULT_THRESHOLDS, check_motion, consecutive_support, full_cycles, shortlist, supported_levels, write_candidate,
 )
@@ -82,6 +83,7 @@ def test_flat_barrier_and_exclusive_claim():
     queue = object.__new__(Queue)
     queue.lock = threading.Lock()
     queue.active = set()
+    queue.approach = False
     queue.state = {"pending": ["F06", "U01", "D01"], "paused": None, "actions": {
         m.id: {"status": "skipped" if m.id != "F06" else "pending"} for m in MOTIONS}}
     assert queue.claim() == "F06"
@@ -100,6 +102,7 @@ def test_expanded_queue_respects_inflight_gpu_affinity():
     queue = object.__new__(Queue)
     queue.lock = threading.Lock()
     queue.active = set()
+    queue.approach = False
     queue.gpus = ["gpu0", "gpu1", "gpu2", "gpu3"]
     queue.state = {"pending": ["F01", "F02", "F03", "F04"], "paused": None, "actions": {
         m.id: {"status": "training", "inflight": {"gpu": f"gpu{int(m.id[1:]) - 1}"}}
@@ -126,3 +129,38 @@ def test_course_geometry_matches_nominal_tread_height_and_depth():
             assert np.isclose(x - depth / 2, EDGE + index * TREAD)
             assert y == 0. and depth == .3 and width == 2. and height > 0
             assert np.isclose(z + height / 2, index * motion.riser)
+
+
+def test_approach_is_level_and_course_keeps_target_riser():
+    assert list(START_POSITIONS) == sorted(START_POSITIONS, reverse=True)
+    for motion in MOTIONS[6:]:
+        plan = list(stair_treads(motion.riser, approach=True))
+        assert len(plan) == 7
+        _, (x, _, z), (dx, _, dz) = plan[0]
+        assert np.isclose(x + dx / 2., FIRST_RISER_X)
+        assert np.isclose(z + dz / 2., 0.)
+        assert FIRST_RISER_X - START_POSITIONS[-1] >= 1.2
+        heights = [position[2] + size[2] / 2 for _, position, size in plan]
+        np.testing.assert_allclose(np.diff(heights), motion.riser)
+        below = np.array([[[-.5, 0., .022]]])
+        _, touches = supported_levels(below, np.ones((1, 1), dtype=bool), motion.riser, approach=True)
+        assert not touches.any()
+
+
+def test_revised_stairs_wait_for_requested_course_review(tmp_path):
+    import threading
+
+    queue = object.__new__(Queue)
+    queue.lock = threading.Lock()
+    queue.active = set()
+    queue.approach = True
+    queue.root = tmp_path
+    queue.save = lambda: None
+    queue.state = {"pending": ["U01"], "paused": None, "inputs": {"approach/references.json": "reviewed-hash"},
+        "actions": {m.id: {"status": "skipped" if not m.riser else "pending"} for m in MOTIONS}}
+    assert queue.claim() is None
+    assert queue.state["awaiting_stair_review"]
+    write_json(tmp_path / "stair-review.json", {"decision": "approved", "reviewer": "user", "approach_sha256": "wrong"})
+    assert queue.claim() is None
+    write_json(tmp_path / "stair-review.json", {"decision": "approved", "reviewer": "user", "approach_sha256": "reviewed-hash"})
+    assert queue.claim() == "stairs-pilot"

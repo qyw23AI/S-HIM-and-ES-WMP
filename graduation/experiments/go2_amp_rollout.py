@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
+from graduation.experiments.go2_amp_approach import FIRST_RISER_X
 from graduation.experiments.go2_amp_quality import check_motion, full_cycles, shortlist, write_candidate
 from graduation.experiments.go2_amp_references import JOINTS, LEGS, MOTIONS, digest, write_json
 
@@ -29,6 +30,9 @@ def evaluate(args, env, mdp, library, checkpoint, options):
     policy.to(args.device).eval()
     rng = torch.Generator(device=args.device).manual_seed(options.seed)
     starts = torch.randperm(min(29, library.num_frames - 47), generator=rng, device=args.device)[:args.num_envs]
+    if env.stair_approach:
+        choices = torch.randperm(24, generator=rng, device=args.device) + 1
+        starts = torch.cat((torch.zeros(1, dtype=torch.long, device=args.device), choices[:args.num_envs - 1]))
     if len(starts) != args.num_envs:
         raise ValueError("Nominal batch exceeds the number of distinct reference start frames")
     env.reset(frame_ids=starts)
@@ -117,22 +121,26 @@ def evaluate(args, env, mdp, library, checkpoint, options):
     discarded = Counter()
     for i, start in enumerate(starts.cpu().tolist()):
         data = {key: values[i, :lengths[i]] for key, values in collected.items()}
-        metrics = check_motion(motion, data, options.thresholds)
+        metrics = check_motion(motion, data, options.thresholds, approach=env.stair_approach)
         trials.append({"start_frame": start, **metrics})
         discarded.update(metrics["failures"])
         if options.filtered and metrics["passed"]:
+            if env.stair_approach:
+                flight = np.flatnonzero(data["frames"][:, 0] >= FIRST_RISER_X - .04)
+                data = {key: values[flight[0]:] for key, values in data.items()}
             cut, signature = full_cycles(data)
             if cut is None:
                 discarded["incomplete_gait_cycles"] += 1
                 continue
             clip_thresholds = {**options.thresholds, "min_control_frames": 36}
-            metrics = check_motion(motion, cut, clip_thresholds)
+            metrics = check_motion(motion, cut, clip_thresholds, approach=env.stair_approach, full_course=False)
             if not metrics["passed"]:
                 discarded.update(f"cropped_{reason}" for reason in metrics["failures"])
                 continue
             provenance = {"motion": motion.id, "checkpoint_sha256": checkpoint_hash, "iteration": checkpoint["iteration"],
                 "seed": options.seed, "start_frame": start, "reference_sha256": settings["reference_sha256"],
-                "dynamics_sha256": settings["dynamics_sha256"], "thresholds_sha256": options.thresholds_sha256}
+                "dynamics_sha256": settings["dynamics_sha256"], "thresholds_sha256": options.thresholds_sha256,
+                "stair_approach": env.stair_approach}
             name = write_candidate(options.filtered, cut, signature, metrics, provenance)
             qualified.append({"id": name, **provenance, "metrics": metrics})
     scores = np.asarray([row["ranking"] for row in trials if row["passed"]])

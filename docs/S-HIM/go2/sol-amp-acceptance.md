@@ -24,7 +24,15 @@
 
 `wmp30` 使用 FL、FR、RL、RR 足序，每足依次为髋、大腿、小腿。30 个通道依次为 12 个关节角、3 个机身坐标系质心线速度、3 个机身坐标系角速度、12 个关节速度。为 MuJoCo 回放另存根位置、根四元数和足端位置，AMP loader 从同一份文件读取上述 30 个通道。
 
-本地 MuJoCo 的 `go2_amp_review.py <实验目录> course` 可查看五条直梯。所有台阶复用服务器 PhysX 的箱体位置和尺寸定义，并排显示时只对不同梯道做横向平移。每条梯道的行进方向为 `+X`，台阶踏深 30 cm、梯道宽 2 m。
+## 梯前平台与起点课程
+
+本机 TrackerLab 的楼梯实现保留一段平地入口和末端平台。训练从低等级开始，到达目标后晋级，摔倒降级，超时保持原等级。它通过 187 点地形采样做指令行走，使用的地形高度与 Go2 的任务系列不同。本实验沿用参考条件式 SuperMimic 和已经对齐的 HIMLoco PhysX，本轮复用的是平地入口和成功驱动的晋降逻辑。 [既有地形任务](/home/qyw/supermimic/third_party/trackerlab_supermimic/docs/supermimic_terrain.md) · [当前任务架构](/home/qyw/supermimic/third_party/trackerlab_supermimic/docs/supermimic_command_style.md) · [晋降逻辑](/home/qyw/supermimic/third_party/trackerlab_supermimic/source/trackerLab/trackerLab/tracker_env/mdp/supermimic_terrain.py)
+
+五种动作均在 `x = −1.20 m` 的平地平台上以接近静止的参考状态开始。首级立面位于 `x = 0.225 m`，起点至首级相距 **1.425 m**。前 0.4 s 平滑加速，参考速度逐步过渡到 0.50 m/s。梯道含六级等高台阶和末端平台，踏深 30 cm、宽 2 m，沿 `+X` 运行。五种指定升降高度保持各自独立。
+
+同一动作的标称台阶高度固定，课程按起点与终点距离分成六档。初始从靠后的短段学跨阶，完成目标则把下次起点往入口移一档，摔倒则退一档，超时保持等级。训练始终保留 10% 的平地入口试走。每个环境的档位随 SuperMimic 优化器断点保存。标称验收全部从梯前平台起步，包含首帧近静止起点，并独立核对目标高度、到达位置、连续支撑和安全门槛。梯前平地仅用于评测和起步，最终楼梯 AMP 候选保留阶上的完整步态周期。
+
+本地 `go2_amp_review.py <实验目录> course` 查看五条实际几何，并排时只做横向平移。五条新参考分别做了 1241 个 200 Hz MuJoCo 几何采样，最大足球穿入 1.64 mm，未出现其他刚体穿入。五段视频是参考姿态回放，闭环效果等候真实策略训练和独立评测。原平地队列按原配置继续。修订场景先做无策略训练的 PhysX 布局检查，正式开跑楼梯阶段须等平地阶段结束和本次场景审查。 [几何审计](../../../runs/sol-go2-amp-20261213/approach-raw/stair-mujoco-geometry.json)
 
 短训试跑验证测量链路、失败理由和 GPU 容量。筛选阈值使用计划的初始工程值并写入冻结记录，学习到的步态质量仍需收敛评测和人工确认。正式混合库须等 11 项均获人工确认，之后再刷新 AMP 索引。
 

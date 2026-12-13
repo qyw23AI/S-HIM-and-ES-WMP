@@ -56,8 +56,10 @@ def gpu_ready(gpu):
 
 def backend(root, action, operation, folder, output, *fields):
     """Construct a process command with an isolated converter and per-action inputs."""
+    approach = root / "approach-raw"
+    references = approach if action.startswith(("U", "D")) and approach.is_dir() else root / "raw"
     command = [sys.executable, str(BACKEND), operation, "--trackerlab", str(root / "trackerlab"),
-        "--motion-config", str(root / "raw" / f"{action}.json"), "--cache", str(folder / "cache"),
+        "--motion-config", str(references / f"{action}.json"), "--cache", str(folder / "cache"),
         "--output", str(output), "--parity", str(root / "parity" / "comparison.json")]
     return [*command, *map(str, fields)]
 
@@ -108,7 +110,12 @@ class Queue:
         expansion_path = self.root / "capacity-expansion.json"
         if len(args.gpus) == 4:
             gate_paths = (*gate_paths, expansion_path)
-        identity = {file.name: digest(file) for file in gate_paths}
+        approach = self.root / "approach-raw"
+        self.approach = (approach / "references.json").exists()
+        if self.approach:
+            gate_paths = (*gate_paths, approach / "references.json", approach / "stair-mujoco-geometry.json")
+        identity = {("approach/" + file.name if file.parent == approach else file.name): digest(file)
+                    for file in gate_paths}
         for manifest in (scientific_paths[-1], inventory):
             subprocess.run(["sha256sum", "--quiet", "-c", str(manifest)], check=True)
         capability = load(gate_paths[0])
@@ -131,7 +138,12 @@ class Queue:
                 expand = args.expand and len(args.gpus) == 4 and self.state["worker_gpus"] == args.gpus[:2]
                 repair = (args.repair_release and self.state["worker_gpus"] == args.gpus and self.state["paused"] and
                           (len(args.gpus) != 4 or previous.get(expansion_path.name) == identity[expansion_path.name]))
-                if ((not expand and not repair) or self.state["compile"] != self.compile or
+                prepare_stairs = (args.stair_release and self.approach and self.state["worker_gpus"] == args.gpus and
+                                  not self.state["paused"] and "approach/references.json" not in previous and
+                                  all(row["status"] == "pending" and not row["inflight"] and not row["history"]
+                                      for key, row in self.state["actions"].items() if key.startswith(("U", "D"))) and
+                                  (len(args.gpus) != 4 or previous.get(expansion_path.name) == identity[expansion_path.name]))
+                if ((not expand and not repair and not prepare_stairs) or self.state["compile"] != self.compile or
                         any(previous.get(file.name) != identity[file.name] for file in scientific_paths)):
                     raise ValueError("A frozen queue input changed")
                 saved_release = {key: self.state[key] for key in ("inputs", "project_revision", "worker_gpus")}
@@ -176,6 +188,20 @@ class Queue:
                 return None
             actions = self.state["actions"]
             flat_done = all(actions[m.id]["status"] in END_STATES for m in MOTIONS if not m.riser)
+            if flat_done and self.approach and not self.state.get("stair_review"):
+                review = self.root / "stair-review.json"
+                if not review.is_file():
+                    if not self.state.get("awaiting_stair_review"):
+                        self.state["awaiting_stair_review"] = True
+                        self.save()
+                    return None
+                approval = load(review)
+                if (approval.get("approach_sha256") != self.state["inputs"]["approach/references.json"] or
+                        approval.get("decision") != "approved" or not approval.get("reviewer")):
+                    return None
+                self.state["stair_review"] = approval
+                self.state.pop("awaiting_stair_review", None)
+                self.save()
             if flat_done and not self.state.get("stair_pilot"):
                 if "stairs-pilot" in self.active:
                     return None
@@ -201,7 +227,7 @@ class Queue:
             model, _ = test_run(self.root, folder, gpu, action, self.lease, count=32, iterations=2)
             report = test_collection(self.root, folder, gpu, action, model, self.thresholds, self.lease)
             result = load(report)
-            if len(result["stair_geometry"]) != 13 or result["nominal_material_range"] != [1., 1.]:
+            if len(result["stair_geometry"]) != (7 if self.approach else 13) or result["nominal_material_range"] != [1., 1.]:
                 raise RuntimeError(f"Stair pilot did not record measured geometry and nominal friction: {action}")
             records[action] = {"report": str(report), "sha256": digest(report)}
         receipt = folder / "calibration.json"
@@ -436,6 +462,7 @@ def main():
     parser.add_argument("--release", help="Version suffix on the deployed source manifests")
     parser.add_argument("--expand", action="store_true", help="Record one verified extension of an existing two-GPU queue")
     parser.add_argument("--repair-release", action="store_true", help="Change orchestration code for a paused queue without changing scientific inputs")
+    parser.add_argument("--stair-release", action="store_true", help="Adopt reviewed-course inputs before any stair action begins")
     parser.add_argument("--prime-expansion", action="store_true", help="Start extra workers while the old supervisor is quiesced")
     args = parser.parse_args()
     if len(args.gpus) not in (2, 4) or len(set(args.gpus)) != len(args.gpus) or any(

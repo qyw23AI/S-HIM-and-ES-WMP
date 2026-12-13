@@ -16,8 +16,9 @@ import time
 
 import numpy as np
 
+from graduation.experiments.go2_amp_approach import FIRST_RISER_X
 from graduation.experiments.go2_amp_dynamics import TASK, configure_imports, exact_kinematics, stair_treads
-from graduation.experiments.go2_amp_references import DT, JOINTS, MOTIONS, digest, write_json
+from graduation.experiments.go2_amp_references import DT, JOINTS, LEGS, MOTIONS, digest, write_json
 
 
 GROUP_MASS = {"flat": .7, "upstairs": .2, "downstairs": .1}
@@ -51,7 +52,7 @@ def get_candidate(root, motion, identity):
     return frames, entry
 
 
-def scene(motion):
+def scene(motion, *, approach=True):
     """Build the matching Go2 and terrain for pose replay."""
     import mujoco
     from graduation.legacy import load_config
@@ -64,7 +65,7 @@ def scene(motion):
         exact_kinematics(legacy.asset.file, kinematics)
         spec = mujoco.MjSpec.from_file(str(kinematics))
     if motion.riser:
-        add_flight(spec, motion, 0., [.31, .38, .44])
+        add_flight(spec, motion, 0., [.31, .38, .44], approach=approach)
     else:
         spec.worldbody.add_geom(name="floor", type=mujoco.mjtGeom.mjGEOM_PLANE,
                                size=[10., 10., .1], rgba=[.27, .34, .39, 1.])
@@ -76,14 +77,14 @@ def scene(motion):
     return spec.compile()
 
 
-def add_flight(spec, motion, offset, color):
+def add_flight(spec, motion, offset, color, *, approach=True):
     """Place the actual stair box dimensions with a display-only lateral translation."""
     import mujoco
 
-    for index, position, size in stair_treads(motion.riser):
+    for number, (index, position, size) in enumerate(stair_treads(motion.riser, approach=approach)):
         x, y, z = position
         strength = 1. if index % 2 else 1.27
-        spec.worldbody.add_geom(name=f"{motion.id}_tread_{index + 3}", type=mujoco.mjtGeom.mjGEOM_BOX,
+        spec.worldbody.add_geom(name=f"{motion.id}_tread_{number}", type=mujoco.mjtGeom.mjGEOM_BOX,
             pos=[x, y + offset, z], size=[dim / 2 for dim in size],
             rgba=[*(channel * strength for channel in color), 1.])
 
@@ -108,7 +109,7 @@ def view_courses(only=None):
         y = (lane - (len(courses) - 1) / 2.) * 2.6
         add_flight(spec, motion, y, color)
         label = f"{motion.id}  {'UP' if motion.riser > 0 else 'DOWN'}  {abs(motion.riser * 100):.0f} cm  +X"
-        spec.worldbody.add_site(name=label, pos=[-1.35, y, -3 * motion.riser + .16],
+        spec.worldbody.add_site(name=label, pos=[-1.98, y, .16],
                                 size=[.012, .012, .012], rgba=[.95, .95, .95, 1.])
     model = spec.compile()
     data = mujoco.MjData(model)
@@ -124,11 +125,11 @@ def view_courses(only=None):
             time.sleep(.04)
 
 
-def replay(motion, frames, *, output=None, interactive=False):
+def replay(motion, frames, *, output=None, interactive=False, approach=True):
     """Check every pose in MuJoCo and optionally show or encode the recorded clip."""
     import mujoco
 
-    model = scene(motion)
+    model = scene(motion, approach=approach)
     data = mujoco.MjData(model)
     addresses = [model.jnt_qposadr[model.joint(name).id] for name in JOINTS]
 
@@ -180,6 +181,63 @@ def replay(motion, frames, *, output=None, interactive=False):
                     time.sleep(max(0, DT - (time.monotonic() - start)))
 
 
+def audit_course(root, *, render=False):
+    """Verify level landings and kinematic clearance on all five revised courses at 200 Hz."""
+    from collections import defaultdict
+    import mujoco
+    from scipy.interpolate import CubicSpline
+    from scipy.spatial.transform import Rotation, Slerp
+
+    folder = root / "approach-raw"
+    manifest = read(folder / "references.json")
+    preview = root / "review-stairs"
+    if render:
+        preview.mkdir(exist_ok=True)
+    records = {}
+    for motion in MOTIONS[6:]:
+        csv = folder / f"{motion.id}.csv"
+        if digest(csv) != manifest["motions"][motion.id]["csv_sha256"]:
+            raise ValueError(f"Changed course reference for {motion.id}")
+        rows = np.loadtxt(csv, delimiter=",")
+        before = rows[0]
+        if FIRST_RISER_X - before[0] < 1.2 or np.linalg.norm((rows[1, :3] - before[:3]) / DT) > .035:
+            raise ValueError(f"Missing near-stationary flat startup for {motion.id}")
+        clock = np.arange(len(rows)) * DT
+        sample = np.arange((len(rows) - 1) * 4 + 1) * .005
+        poses = CubicSpline(clock, rows[:, [0, 1, 2, *range(7, 19)]], axis=0)(sample)
+        quats = Slerp(clock, Rotation.from_quat(rows[:, 3:7]))(sample).as_quat()
+        model = scene(motion)
+        data = mujoco.MjData(model)
+        joints = [model.joint(name).id for name in JOINTS]
+        addresses = model.jnt_qposadr[joints]
+        peak = defaultdict(float)
+        starting_feet = None
+        for index, (pose, quaternion) in enumerate(zip(poses, quats)):
+            data.qpos[:7] = [*pose[:3], quaternion[3], *quaternion[:3]]
+            data.qpos[addresses] = pose[3:]
+            mujoco.mj_forward(model, data)
+            if index == 0:
+                starting_feet = [data.xpos[model.body(f"{leg}_foot").id].tolist() for leg in LEGS]
+            for contact in data.contact:
+                bodies = [model.body(model.geom_bodyid[g]).name for g in contact.geom if model.geom_bodyid[g]]
+                if len(bodies) == 1 and contact.dist < 0.:
+                    peak[bodies[0]] = max(peak[bodies[0]], float(-1000 * contact.dist))
+        foot_z = np.asarray(starting_feet)[:, 2]
+        velocity = float(np.max(np.abs(np.diff(poses[:, 3:], axis=0))) / .005)
+        if (max(peak.values(), default=0) > 2. or any(not name.endswith("_foot") for name in peak) or
+                np.max(np.abs(foot_z - .022)) > .005 or velocity > 30.):
+            raise ValueError(f"Course geometry gate failed for {motion.id}: collision={dict(peak)}, velocity={velocity}, feet={foot_z}")
+        record = {"max_penetration_mm_by_body": dict(peak), "sample_count": len(sample), "csv_sha256": digest(csv),
+            "run_up_m": FIRST_RISER_X - before[0], "start_foot_centers_m": starting_feet, "max_joint_velocity_rad_s": velocity}
+        if render:
+            out = preview / f"{motion.id}.mp4"
+            replay(motion, np.pad(rows, ((0, 0), (0, 30))), output=out, approach=True)
+            record["kinematic_preview_sha256"] = digest(out)
+        records[motion.id] = record
+    write_json(folder / "stair-mujoco-geometry.json", {"dt": .005, "motions": records,
+               "interpolation": "cubic position, spherical quaternion", "max_allowed_foot_penetration_mm": 2.})
+
+
 def verify_model(root, motion, path, expected):
     """Load the selected best model with the upstream network and execute one finite inference."""
     import torch
@@ -192,7 +250,8 @@ def verify_model(root, motion, path, expected):
         raise ValueError(f"Best checkpoint hash differs for {motion.id}")
     checkpoint = torch.load(path, map_location="cpu", weights_only=False)
     settings = checkpoint["args"]
-    reference = digest(root / "raw" / f"{motion.id}.csv")
+    reference_dir = root / ("approach-raw" if motion.riser and (root / "approach-raw").exists() else "raw")
+    reference = digest(reference_dir / f"{motion.id}.csv")
     if (settings["task"] != "go2" or settings["reference_sha256"] != reference or
             settings["dynamics_sha256"] != digest(root / "parity/comparison.json")):
         raise ValueError(f"Best checkpoint belongs to a different action or simulator for {motion.id}")
@@ -219,7 +278,7 @@ def approve(root, motion, identity, reviewer):
     directory = root / "actions" / motion.id
     model = directory / "best.pt"
     verify_model(root, motion, model, best)
-    replay(motion, frames)
+    replay(motion, frames, approach=entry.get("stair_approach", False))
     selected = root / "selected" / motion.group
     selected.mkdir(parents=True, exist_ok=True)
     target = selected / f"{motion.id}.txt"
@@ -279,7 +338,8 @@ def publish(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("root", type=lambda value: Path(value).resolve())
-    parser.add_argument("command", choices=("list", "view", "course", "render", "render-ready", "approve", "publish"))
+    parser.add_argument("command", choices=("list", "view", "course", "audit-course", "render-course", "render",
+                                            "render-ready", "approve", "publish"))
     parser.add_argument("--motion", choices=tuple(m.id for m in MOTIONS))
     parser.add_argument("--candidate")
     parser.add_argument("--reviewer")
@@ -287,6 +347,9 @@ def main():
     root = args.root
     if args.command == "course":
         view_courses(args.motion)
+        return
+    if args.command in ("audit-course", "render-course"):
+        audit_course(root, render=args.command == "render-course")
         return
     if args.command == "list":
         states = read(root / "queue.json")["actions"]
@@ -312,7 +375,7 @@ def main():
                 frames, item = get_candidate(root, motion, entry["id"])
                 output = folder / f"{item['id']}.mp4"
                 if not output.exists():
-                    replay(motion, frames, output=output)
+                    replay(motion, frames, output=output, approach=item.get("stair_approach", False))
                 report["candidates"].append({**item, "preview": str(output.relative_to(root)),
                                              "preview_sha256": digest(output)})
         write_json(preview / "index.json", report)
@@ -337,7 +400,7 @@ def main():
     preview.mkdir(parents=True, exist_ok=True)
     destination = preview / f"{entry['id']}.mp4"
     replay(motion, frames, output=destination if args.command == "render" else None,
-           interactive=args.command == "view")
+           interactive=args.command == "view", approach=entry.get("stair_approach", False))
     print(destination if args.command == "render" else entry["id"])
 
 

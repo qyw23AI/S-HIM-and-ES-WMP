@@ -10,6 +10,7 @@ import json
 
 import numpy as np
 
+from graduation.experiments.go2_amp_approach import FIRST_RISER_X, STAIR_TOP, levels
 from graduation.experiments.go2_amp_references import DT, EDGE, TREAD, digest, write_json
 
 
@@ -23,7 +24,7 @@ DEFAULT_THRESHOLDS = {
 }
 
 
-def supported_levels(p, loaded, riser):
+def supported_levels(p, loaded, riser, *, approach=False):
     """Find measured tread levels supported by each foot, away from an edge ambiguity.
 
     --- [教学导读] ---
@@ -32,7 +33,10 @@ def supported_levels(p, loaded, riser):
     """
     level = np.floor((p[..., 0] - EDGE) / TREAD).astype(np.int32)
     inside = (p[..., 0] - EDGE - level * TREAD)
-    matched = loaded & (abs(p[..., 2] - (level * riser + .022)) < .032) & (inside > .01) & (inside < TREAD - .01)
+    surface = (levels(level) if approach else level) * riser
+    matched = loaded & (abs(p[..., 2] - (surface + .022)) < .032) & (inside > .01) & (inside < TREAD - .01)
+    if approach:
+        matched &= (level >= 1) & (level <= STAIR_TOP)
     return level, matched
 
 
@@ -53,7 +57,7 @@ def consecutive_support(level, matched):
     return best
 
 
-def check_motion(motion, data, thresholds):
+def check_motion(motion, data, thresholds, *, approach=False, full_course=True):
     """Return independent physical and tracking metrics for one uninterrupted rollout."""
     q, p = data["frames"][:, 7:19], data["frames"][:, :3]
     if len(p) < thresholds["min_control_frames"] or not all(np.isfinite(v).all() for v in data.values()):
@@ -103,7 +107,7 @@ def check_motion(motion, data, thresholds):
     if metrics["speed_along_m_s"] <= 0:
         failures.append("movement_direction")
     if motion.riser:
-        level, matched = supported_levels(data["foot_physics"], use, motion.riser)
+        level, matched = supported_levels(data["foot_physics"], use, motion.riser, approach=approach)
         consecutive = consecutive_support(level, matched)
         metrics["consecutive_supported_levels_all_feet"] = int(consecutive)
         if consecutive < thresholds["min_stair_levels"]:
@@ -113,6 +117,10 @@ def check_motion(motion, data, thresholds):
             failures.append("stair_rise_or_direction")
         if np.any(np.abs(data["foot_physics"][..., 1]) >= .95):
             failures.append("stair_flight_exit")
+        if approach and full_course:
+            metrics["approach_start_x_m"], metrics["course_end_x_m"] = float(p[0, 0]), float(p[-1, 0])
+            if p[0, 0] > FIRST_RISER_X - .60 or p[-1, 0] < 1.62:
+                failures.append("launch_platform_to_stair_goal")
 
     metrics["passed"], metrics["failures"] = not failures, failures
     if not failures:
