@@ -98,10 +98,26 @@ def stair_14cm(paths, mjcf):
     result[:, 2] = 2 * high[:, 2] - low[:, 2] - .025
     low_rotation, high_rotation = (Rotation.from_quat(rows[:, 3:7]) for rows in (low, high))
     result[:, 3:7] = (high_rotation * low_rotation.inv() * high_rotation).as_quat()
+    targets = np.stack([2 * forward(hi, hi[7:]) - forward(lo, lo[7:]) for lo, hi in zip(low, high)])
+    # [教学] 台阶升高后，摆动脚球必须先抬过立面，再继续前移。为新立面的球形包络留余量，
+    # 将必要升量平滑分散到相邻帧，并在 X 静止的着地相保持原落点高度。
+    x, z = targets[..., 0], targets[..., 2]
+    tread = np.floor((x - EDGE) / TREAD)
+    # Reserve 16 mm in X for the swing advance between the 50 and 200 Hz samples.
+    distance = np.maximum(EDGE + (tread + 1) * TREAD - x - .016, 0.)
+    clearance_radius = .025
+    swing = np.abs(np.gradient(x, DT, axis=0)) > .025
+    current_top = tread * .14 + clearance_radius
+    next_top = (tread + 1) * .14 + np.sqrt(np.maximum(clearance_radius**2 - distance**2, 0.))
+    required = np.where(distance < clearance_radius, np.maximum(current_top, next_top), current_top)
+    deficit = np.where(swing, np.maximum(required - z, 0.), 0.)
+    wide = np.pad(deficit, ((4, 4), (0, 0)), mode="edge")
+    lift = np.maximum.reduce([wide[offset:offset + len(targets)] * (.5 + .5 * np.cos((offset - 4) * np.pi / 5))
+                              for offset in range(9)])
+    targets[..., 2] += np.where(swing, lift, 0.)
     maximum_error = 0.0
-    for lo, hi, row in zip(low, high, result):
-        foot = 2 * forward(hi, hi[7:]) - forward(lo, lo[7:])
-        solved = least_squares(lambda q: (forward(row, q) - foot).ravel(), hi[7:],
+    for row, foot in zip(result, targets):
+        solved = least_squares(lambda q: (forward(row, q) - foot).ravel(), row[7:],
                                bounds=(limits[:, 0], limits[:, 1]), gtol=1e-12)
         row[7:] = solved.x
         maximum_error = max(maximum_error, float(np.abs(solved.fun).max()))

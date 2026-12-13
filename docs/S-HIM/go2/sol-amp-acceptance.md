@@ -8,7 +8,7 @@
 
 | 检查 | 验收方法 | 记录 |
 |---|---|---|
-| 11 份单动作参考 | 检查速度、正反向、横移方向、台阶高度、50 Hz 与各文件 SHA-256 | `raw/references.json`。U03 是根据 6 cm 与 10 cm 的世界系落脚点重建的独立 14 cm 参考，机身降低 2.5 cm 供后腿伸展 |
+| 11 份单动作参考 | 检查速度、正反向、横移方向、台阶高度、50 Hz 与各文件 SHA-256 | `raw/references.json`。U03 根据 6 cm 与 10 cm 的世界系落脚点重建，机身降低 2.5 cm 供后腿伸展。摆动脚按立面净空修正后，200 Hz MuJoCo 复核的最大足球穿入由 16.0 mm 降至 1.83 mm，见 `raw/stair-mujoco-geometry.json` |
 | 实际动态参数 | 按关节和刚体名称核对质量、惯量、质心、碰撞体、限位、力矩、控制周期和材料。PhysX 惯量读回允许浮点舍入 | `parity/him.json`、`parity/tracker.json`、`parity/comparison.json` |
 | 同动作短序列 | 比较 160 个物理步。实测目标角差 0，关节角最大差 4.71 × 10⁻⁶ rad，力矩最大差 0.00258 N·m，足触地标志无差异 | `parity/comparison.json` |
 | 隔离与复现 | 检查两个进程的 GPU UUID、训练场景各 4096 环境、代码和运行环境版本 | `capability.json`、`project-revision.txt`、`project-sources.sha256`、`trackerlab-sources.sha256`、`pilot-*` |
