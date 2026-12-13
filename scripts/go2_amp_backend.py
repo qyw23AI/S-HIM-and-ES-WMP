@@ -272,7 +272,19 @@ def ascent_cost(feet, riser):
     return (active * torch.exp(-.5 * (dx / .04).square()) * depth * .10).sum(-1)
 
 
-def ascent_mdp(riser):
+def foothold_cost(actual, reference):
+    """Track toes in the fixed staircase frame with a smooth robust distance.
+
+    --- [教学导读] ---
+    上游身体跟踪会把参考水平位置对齐到当前机身，整机落后一段距离时相对姿态仍可得高分。
+    使用场景局部坐标，误差达到 8 cm 后逐渐接近线性增长，避免远离目标时梯度消失。
+    四足取平均，完全对齐时不扣分。默认项关闭，正式评测不添加任何控制或辅助。
+    """
+    distance = ((actual - reference) / .08).square().sum(-1)
+    return .4 * ((1. + distance).sqrt() - 1.).mean(-1)
+
+
+def ascent_mdp(riser, *, world_feet=False):
     """Share one differentiable toe penalty between real and imagined transitions.
 
     --- [教学导读] ---
@@ -291,6 +303,9 @@ def ascent_mdp(riser):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)
             self.feet = [self.kin.body_names.index(leg + "_foot") for leg in LEGS]
+            if world_feet:
+                state = self.motion.ref_state(slice(None))
+                self.targets = self.kin.forward(*state, all_bodies=True)[0][:, self.feet, :].detach()
 
         def reward(self, S, f, a, a_prev, terms=False, *, body_state=None):
             # [教学] 上游默认仅输出跟踪子集，足端索引属于完整刚体表。
@@ -299,9 +314,11 @@ def ascent_mdp(riser):
                 idx = self.kin.tracked_idx
                 body_state = (bp[..., idx, :], br[..., idx, :, :], bv[..., idx, :], bw[..., idx, :])
             result = super().reward(S, f, a, a_prev, terms, body_state=body_state)
-            cost = DT * ascent_cost(bp[..., self.feet, :], riser)
+            feet = bp[..., self.feet, :]
+            cost = DT * (foothold_cost(feet, self.targets[f]) if world_feet else ascent_cost(feet, riser))
             if terms:
-                return result[0] - cost, dict(result[1], ascent_clearance=-cost)
+                key = "world_footholds" if world_feet else "ascent_clearance"
+                return result[0] - cost, {**result[1], key: -cost}
             return result - cost
 
     return AscentMDP
@@ -331,9 +348,11 @@ def train(args, trackerlab, cache, parity):
     if not receipt.get("passed"):
         raise RuntimeError("Nominal dynamics parity has not passed")
     mdp_cls = None
-    if args.ascent_clearance:
+    if args.ascent_clearance or args.world_footholds:
         config = Path(args.motion_config)
         motion = next(m for m in MOTIONS if m.id == config.stem)
+        if args.world_footholds and motion.id != "U03":
+            raise ValueError("Fixed foothold experiment is restricted to U03")
         if motion.riser <= 0 or "first_riser_x" not in json.loads((config.parent / "references.json").read_text()):
             raise ValueError("Ascent shaping requires the reviewed launch platform and positive stairs")
     restored = None
@@ -344,9 +363,12 @@ def train(args, trackerlab, cache, parity):
             raise ValueError("Policy initialization does not match the resumed checkpoint")
         if checkpoint["args"].get("recipe") != args.recipe or checkpoint["args"]["gamma"] != args.gamma:
             raise ValueError("Training recipe or discount changed on resume")
+        if checkpoint["args"].get("world_footholds") and not args.world_footholds:
+            raise ValueError("Cannot silently disable fixed footholds on resume")
         if checkpoint["args"].get("ascent_clearance") and not args.ascent_clearance:
             raise ValueError("Cannot silently disable ascent shaping on resume")
-        if args.ascent_clearance and not checkpoint["args"].get("ascent_clearance"):
+        if ((args.ascent_clearance and not checkpoint["args"].get("ascent_clearance")) or
+                (args.world_footholds and not checkpoint["args"].get("world_footholds"))):
             if Path(args.log_dir).resolve() == Path(args.resume).resolve().parent:
                 raise ValueError("Use a separate output for ascent fine-tuning")
             args.ascent_source_sha256 = digest(Path(args.resume))
@@ -382,8 +404,8 @@ def train(args, trackerlab, cache, parity):
         library.goal = lambda f, K: original(period + f % period, K)
         seed_policy(args, mdp, library, receipt["nominal"]["controller"])
 
-    if args.ascent_clearance:
-        mdp_cls = ascent_mdp(motion.riser)
+    if args.ascent_clearance or args.world_footholds:
+        mdp_cls = ascent_mdp(motion.riser, world_feet=args.world_footholds)
     module.train(args, app, time.monotonic(), task_cfg=task, mdp_cls=mdp_cls, simulation_api=(tracking, launch, make_sim))
 
 
@@ -456,7 +478,7 @@ def training_args(options):
         ckpt_every=options.checkpoint_every, log_every=min(25, steps), amp="bf16", compile=options.compile,
         allow_tf32=True, keep_optimizer_checkpoints=False, dynamics_sha256=digest(options.parity),
         reference_sha256=digest(options.motion_config.with_suffix(".csv")),
-        launch_probe_fraction=options.launch_probe_fraction,
+        launch_probe_fraction=options.launch_probe_fraction, world_footholds=options.world_footholds,
         bootstrap_reference=options.bootstrap_reference, ascent_clearance=options.ascent_clearance, initialization=None)
 
 
@@ -485,7 +507,9 @@ def main():
     sub.add_argument("--compile", action=argparse.BooleanOptionalAction, default=True)
     sub.add_argument("--gamma", type=float, choices=(.99, .97), default=.99)
     sub.add_argument("--launch-probe-fraction", type=float)
-    sub.add_argument("--ascent-clearance", action="store_true")
+    shaping = sub.add_mutually_exclusive_group()
+    shaping.add_argument("--ascent-clearance", action="store_true")
+    shaping.add_argument("--world-footholds", action="store_true")
     sub.add_argument("--bootstrap-reference", action="store_true")
     sub = commands.choices["rollout"]
     for field in ("parity", "checkpoint", "threshold-file"):

@@ -391,3 +391,18 @@ def test_full_course_sampling_is_bound_to_the_experiment():
     for value, motion, same in ((.50, "U03", True), (.50, "U02", False), (1., "U03", False)):
         with pytest.raises(ValueError):
             launch_fraction(value, {}, motion, same)
+
+
+def test_world_foothold_cost_keeps_a_gradient_for_delayed_strides():
+    from scripts.go2_amp_backend import foothold_cost
+    goal = torch.zeros(3, 2, 4, 3)
+    feet = goal.clone()
+    feet[1, :, :, 0] -= .20
+    feet[2, :, 1, 2] -= .14
+    cost = foothold_cost(feet.requires_grad_(), goal)
+    assert cost.shape == (3, 2) and not cost[0].any()
+    cost.sum().backward()
+    assert torch.isfinite(feet.grad).all()
+    assert (feet.grad[1, :, :, 0] < 0).all()
+    assert (feet.grad[2, :, 1, 2] < 0).all()
+    assert not feet.grad[2, :, 0].any()
