@@ -142,6 +142,9 @@ def run(args):
         if resume_path is None and getattr(args, "resume_auto", False):
             resume_path = _find_latest_checkpoint(args.out)
 
+        from graduation.rl.amp_manifest import save_manifest
+        save_manifest(args.out, "a1", "event_student", None, [], resume_path,
+                      teacher=str(args.teacher), role="frozen teacher, no student AMP")
         saved = torch.load(resume_path, map_location=env.device, weights_only=True) if resume_path else None
         if saved and saved["config"] != config:
             raise ValueError("Resume requires the saved student architecture")

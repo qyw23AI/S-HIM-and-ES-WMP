@@ -76,7 +76,7 @@ class BenchBlindCLITest(unittest.TestCase):
         self.assertEqual(cfg.asset.self_collisions, 1)
         self.assertEqual(cfg.init_state.pos, [0.0, 0.0, 0.42])
         self.assertEqual(cfg.rewards.base_height_target, 0.30)
-        self.assertEqual(args.amp_motion_set, "go2_procedural_omni")
+        self.assertEqual(args.amp_motion_set, "go2_omni_stairs_v1")
         self.assertFalse(args.actor_proprio_error)
         self.assertEqual((args.history, cfg.env.num_one_step_observations), (6, 45))
         _, baseline = load_config("himloco_go2_amp_rough")

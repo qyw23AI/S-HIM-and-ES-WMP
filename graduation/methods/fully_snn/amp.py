@@ -18,6 +18,10 @@ def make_amp_env(args):
     motion = AMPLoader(args.device, time_between_frames=.03, preload_transitions=True,
                        num_preload_transitions=args.expert_preload, motion_files=motion_files)
 
+    if not args.eval:
+        from graduation.rl.amp_manifest import file_clips, save_manifest
+        save_manifest(args.out, "a1", "fully_snn_amp", "a1_author", file_clips(motion_files), args.checkpoint)
+
     class AMPCore(Core):
         def compute_observations(self):
             full = torch.cat((self.base_lin_vel * self.obs_scales.lin_vel,

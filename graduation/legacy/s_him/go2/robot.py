@@ -35,7 +35,7 @@ class SHIMGo2HeightCfgPPO(RoughCfgPPO):
     """
 
     class amp(RoughCfgPPO.amp):
-        motion_set = "go2_procedural_omni"
+        motion_set = "go2_omni_stairs_v1"
 
 class SHIMGo2RoughCfg(SHIMGo2HeightCfg):
     """Configure Go2 geometry and A1-aligned actuators with the S-HIM observation contract.

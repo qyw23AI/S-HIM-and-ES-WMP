@@ -400,7 +400,7 @@ def _quat_rotate_forward(q_wxyz, v):
     return v + w * t + np.cross(qvec, t)
 
 
-def validate_amp_replay(robot="go2", clip_filter=None, json_out=None, use_bias=False):
+def validate_amp_replay(robot="go2", clip_filter=None, json_out=None, use_bias=False, legacy=False):
     """Replay synthetic AMP clips on a horizontal virtual gantry and report feasibility.
 
     The clips are kinematic constructions, so the open question is whether the
@@ -420,11 +420,14 @@ def validate_amp_replay(robot="go2", clip_filter=None, json_out=None, use_bias=F
       base_z   : settled body height, m
       lift_p95 : 95th percentile foot clearance above the ground, mm
     """
-    from graduation.rl.amp import synthesize_a1_procedural_omni, synthesize_go2_procedural_omni
+    from graduation.rl.amp import synthesize_a1_procedural_omni, synthesize_go2_procedural_omni, synthesize_go2_mixed
 
     profile = ROBOT_PROFILES[robot]
-    synthesize = synthesize_go2_procedural_omni if robot == "go2" else synthesize_a1_procedural_omni
+    synthesize = (synthesize_go2_procedural_omni if legacy else synthesize_go2_mixed) if robot == "go2" else synthesize_a1_procedural_omni
     clips = synthesize()
+    if robot == "go2" and not legacy:
+        print("Flat gantry check excludes stair clips. Use a matching step profile for dynamics.")
+        clips = clips[:9]
     model = profile["builder"](terrain="flat")
     joint_names = profile["joint_names"]
     kp, kd = profile["kp"], profile["kd"]
@@ -601,7 +604,7 @@ def validate_amp_replay(robot="go2", clip_filter=None, json_out=None, use_bias=F
             print(f"AMP_REPLAY_JSON {json_out}", flush=True)
 
 
-def view_amp_live(robot="go2", clip_filter=None, dynamics=False):
+def view_amp_live(robot="go2", clip_filter=None, dynamics=False, legacy=False):
     """Open a MuJoCo window and play the synthetic AMP clips in real time.
 
     Kinematic mode (default) moves the reference pose directly, which is exactly
@@ -611,12 +614,16 @@ def view_amp_live(robot="go2", clip_filter=None, dynamics=False):
     """
     import time
     import mujoco.viewer
-    from graduation.rl.amp import synthesize_a1_procedural_omni, synthesize_go2_procedural_omni
+    from graduation.rl.amp import synthesize_a1_procedural_omni, synthesize_go2_procedural_omni, synthesize_go2_mixed
 
     profile = ROBOT_PROFILES[robot]
-    clips = synthesize_go2_procedural_omni() if robot == "go2" else synthesize_a1_procedural_omni()
+    clips = (synthesize_go2_procedural_omni if legacy else synthesize_go2_mixed)() if robot == "go2" else synthesize_a1_procedural_omni()
+    if dynamics and robot == "go2" and not legacy:
+        clips = clips[:9]
     if clip_filter:
         clips = [c for c in clips if clip_filter in c[0]]
+    if not clips:
+        raise ValueError("No matching clip for this replay mode")
     model = profile["builder"](terrain="flat")
     data = mujoco.MjData(model)
     joint_names = profile["joint_names"]
@@ -639,6 +646,21 @@ def view_amp_live(robot="go2", clip_filter=None, dynamics=False):
                     return
                 frames = np.asarray(frames, dtype=np.float64)
                 print(f"CLIP {name}", flush=True)
+                if not dynamics and robot == "go2":
+                    # [教学] 运动学演示按参考的台阶边界绘制台面；不参与接触动力学。
+                    with viewer.lock():
+                        scene = viewer.user_scn
+                        scene.ngeom = 0
+                        model.geom("floor").group = 5 if name.startswith("go2_") else 0
+                        viewer.opt.geomgroup[5] = 0
+                        if name.startswith("go2_"):
+                            rise = float(frames[-1, 2] - frames[0, 2]) / 6
+                            for index in range(-4, 12):
+                                top = index * rise
+                                mujoco.mjv_initGeom(scene.geoms[scene.ngeom], mujoco.mjtGeom.mjGEOM_BOX,
+                                    np.array([.15, .9, .7]), np.array([-.075 + (index + .5)*.30, 0., top - .7]),
+                                    np.eye(3).ravel(), np.array([.5 + .1*(index%2), .56, .63, 1.], dtype=np.float32))
+                                scene.ngeom += 1
                 data.qpos[0:3] = frames[0, 0:3]
                 q0 = frames[0, 3:7]
                 data.qpos[3:7] = [q0[3], q0[0], q0[1], q0[2]]
@@ -663,7 +685,7 @@ def view_amp_live(robot="go2", clip_filter=None, dynamics=False):
                         data.qpos[qadr] = frames[k, 7:19]
                         data.qvel[:] = 0.0
                         mujoco.mj_forward(model, data)
-                    viewer.cam.lookat[:] = [data.qpos[0] + 0.15, data.qpos[1], 0.28]
+                    viewer.cam.lookat[:] = [data.qpos[0] + 0.15, data.qpos[1], data.qpos[2]]
                     viewer.sync()
                     time.sleep(0.02)
 
@@ -676,6 +698,7 @@ def main():
     parser.add_argument("--robot", choices=("a1", "go2"), default="a1")
     parser.add_argument("--validate-amp", action="store_true",
                         help="Replay synthetic AMP clips through PD dynamics instead of loading a policy.")
+    parser.add_argument("--amp-legacy", action="store_true", help="Replay the historical 11 Go2 motions")
     parser.add_argument("--amp-clip", default=None, help="Substring filter for a single AMP clip.")
     parser.add_argument("--amp-json-out", type=Path, default=None)
     parser.add_argument("--amp-bias", action="store_true",
@@ -693,10 +716,10 @@ def main():
     args = parser.parse_args()
 
     if args.amp_live or args.amp_live_dynamics:
-        view_amp_live(args.robot, args.amp_clip, dynamics=args.amp_live_dynamics)
+        view_amp_live(args.robot, args.amp_clip, dynamics=args.amp_live_dynamics, legacy=args.amp_legacy)
         return
     if args.validate_amp:
-        validate_amp_replay(args.robot, args.amp_clip, args.amp_json_out, args.amp_bias)
+        validate_amp_replay(args.robot, args.amp_clip, args.amp_json_out, args.amp_bias, legacy=args.amp_legacy)
         return
     if args.checkpoint is None:
         parser.error("--checkpoint is required unless --validate-amp is given")

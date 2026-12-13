@@ -420,3 +420,36 @@ class AmpAndFeedbackTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_go2_stairs_receipts(tmp_path):
+    """Check distribution, versioned records and permissive resume.
+
+    --- [教学导读] ---
+    先比对理论概率，再从实际预加载器抽样。切换数据池只告警，保留历史证据。
+    """
+    from graduation.rl.amp_manifest import save_manifest
+    import numpy as np
+
+    def dataset(name):
+        paths, order = resolve_amp_motion_files(name)
+        return AmpMotionDataset(paths, leg_order=order, preload_transitions=0)
+
+    old = dataset("go2_procedural_omni")
+    new = dataset("go2_omni_stairs_v1")
+    assert len(old.clips) == 11 and len(new.clips) == 15
+    assert not any("arc_" in c["name"] for c in new.clips)
+    for index in range(9):
+        assert torch.equal(old.trajectories[index], new.trajectories[index])
+    np.testing.assert_allclose([new.weights[:9].sum(), new.weights[9:12].sum(), new.weights[12:].sum()],
+                               [.50, .35, .15])
+    new._preload(4096, 17)
+    counts = new.preload_counts
+    np.testing.assert_allclose(np.array([counts[:9].sum(), counts[9:12].sum(), counts[12:].sum()]) / 4096,
+                               [.50, .35, .15], atol=.03)
+    assert torch.isfinite(new.preloaded_s_next).all()
+    first = save_manifest(tmp_path, "go2", "run", "old", old.clips)
+    second = save_manifest(tmp_path, "go2", "run", "mixed", new.clips, "a.pt", first)
+    assert second["resume"] == "changed"
+    assert len(list((tmp_path / "amp_history").glob("*.json"))) == 1
+    assert save_manifest(tmp_path, "go2", "run", "mixed", new.clips, "b.pt", second)["resume"] == "same"

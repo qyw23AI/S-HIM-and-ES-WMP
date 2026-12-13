@@ -37,6 +37,7 @@ def plan(argv, runs=None):
     parser.add_argument("--amp", required=True, choices=("on", "off"))
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--iterations", type=int, required=True)
+    parser.add_argument("--amp-motion-set", choices=("go2_procedural_omni", "go2_omni_stairs_v1"))
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--eval", action="store_true")
     parser.add_argument("--repeat", action="store_true")
@@ -75,6 +76,8 @@ def plan(argv, runs=None):
     raw = [METHODS[opts.method], "--task", task, "--out", str(out), "--seed", str(opts.seed),
            "--iterations", str(opts.iterations), "--amp" if opts.amp == "on" else "--no-amp",
            "--rma-phase", opts.rma_phase, "--snn-fusion", opts.snn_fusion, "--headless", "--device", opts.device]
+    if opts.amp_motion_set:
+        raw += ["--amp-motion-set", opts.amp_motion_set]
     if opts.checkpoint:
         raw += ["--checkpoint", str(opts.checkpoint.resolve(strict=True))]
     for name in ints:

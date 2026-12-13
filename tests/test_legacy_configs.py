@@ -256,7 +256,7 @@ for task in list_tasks():
         self.assertEqual(go2.rewards.scales.swing_clearance, a1.rewards.scales.swing_clearance)
         self.assertEqual(class_to_dict(go2.rewards.scales), class_to_dict(a1.rewards.scales))
         self.assertEqual(class_to_dict(go2), class_to_dict(ann))
-        self.assertEqual(go2_train["amp"]["motion_set"], "go2_procedural_omni")
+        self.assertEqual(go2_train["amp"]["motion_set"], "go2_omni_stairs_v1")
         self.assertEqual(go2_train["amp"]["obs_mode"], a1_train["amp"]["obs_mode"])
         self.assertEqual(go2_train["amp"]["reward_coef"], a1_train["amp"]["reward_coef"])
         self.assertEqual(go2_train["policy"]["actor_hidden_dims"], a1_train["policy"]["actor_hidden_dims"])

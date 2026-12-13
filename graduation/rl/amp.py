@@ -42,7 +42,7 @@ from .amp_motions.a1 import (
     A1_PROCEDURAL_OMNI_SPECS, a1_inverse_kinematics_base,
     synthesize_a1_procedural_omni, synthesize_a1_procedural_stair_omni,
 )
-from .amp_motions.go2 import synthesize_go2_procedural_omni
+from .amp_motions.go2 import STAIRS, synthesize_go2_procedural_omni, synthesize_go2_mixed
 
 UPSTREAM_AMP_DIR = AMP_FOR_HARDWARE / "datasets/mocap_motions"
 AMP_MOTION_PRESETS = {
@@ -79,6 +79,7 @@ AMP_MOTION_PRESETS = {
         ),
         "auto",
     ),
+    "go2_omni_stairs_v1": (None, ("procedural:go2_omni_stairs_v1",), "fl_fr_rl_rr"),
     "go2_procedural_omni": (
         None, ("procedural:go2_procedural_omni",), "fl_fr_rl_rr",
     ),
@@ -325,19 +326,21 @@ class AmpMotionDataset:
         self.trajectories = []
         self.frame_durations = []
         self.durations = []
+        import hashlib
+        self.clips = []
         weights = []
+        generators = {
+            "procedural:a1_procedural_omni": synthesize_a1_procedural_omni,
+            "procedural:a1_procedural_stair_omni": synthesize_a1_procedural_stair_omni,
+            "procedural:go2_procedural_omni": synthesize_go2_procedural_omni,
+            "procedural:go2_omni_stairs_v1": synthesize_go2_mixed,
+        }
         for path in motion_files:
-            if path in ("procedural:a1_procedural_omni", "procedural:a1_procedural_stair_omni", "procedural:go2_procedural_omni"):
-                synthesize = (synthesize_a1_procedural_omni if path == "procedural:a1_procedural_omni"
-                              else synthesize_a1_procedural_stair_omni)
-                if path == "procedural:go2_procedural_omni":
-                    synthesize = synthesize_go2_procedural_omni
-                raw_clips = [
-                    (frames, dt, base_weight)
-                    for _, dt, base_weight, frames in synthesize(dt=self.time_between_frames)
-                ]
+            if path in generators:
+                raw_clips = generators[path](dt=self.time_between_frames)
             else:
-                payload = json.loads(Path(path).read_text())
+                raw = Path(path).read_bytes()
+                payload = json.loads(raw)
                 frames = np.asarray(payload["Frames"], dtype=np.float32)
                 if frames.ndim != 2 or frames.shape[1] < 49 or frames.shape[0] < 2:
                     raise ValueError(f"Invalid AMP motion file shape in {path}: {frames.shape}")
@@ -352,8 +355,8 @@ class AmpMotionDataset:
                 if dt <= 0:
                     raise ValueError(f"Nonpositive FrameDuration in {path}: {dt}")
                 base_weight = float(payload.get("MotionWeight", 1.0))
-                raw_clips = [(frames, dt, base_weight)]
-            for frames, dt, base_weight in raw_clips:
+                raw_clips = [(Path(path).name, dt, base_weight, frames)]
+            for name, dt, base_weight, frames in raw_clips:
                 variants = [(frames, base_weight)]
                 if mirror_symmetry:
                     variants.append((_mirror_canonical_frames(frames), base_weight))
@@ -362,12 +365,21 @@ class AmpMotionDataset:
                         (_reverse_canonical_frames(clip), weight * float(reverse_weight_scale))
                         for clip, weight in list(variants)
                     )
-                for clip, weight in variants:
+                for variant, (clip, weight) in enumerate(variants):
+                    self.clips.append(dict(name=name, source=str(path), variant=variant, frames=len(clip),
+                                           dt=float(dt), weight=float(weight),
+                                           sha256=hashlib.sha256(clip.tobytes()).hexdigest()))
+                    if path not in generators:
+                        self.clips[-1]["file_sha256"] = hashlib.sha256(raw).hexdigest()
+                    elif name in STAIRS:
+                        self.clips[-1].update(file_sha256=STAIRS[name][1], asset=STAIRS[name][0])
                     amp_obs = _slice_amp_channels(clip, obs_mode)
                     self.trajectories.append(torch.from_numpy(amp_obs).to(self.device))
                     self.frame_durations.append(dt)
                     self.durations.append((clip.shape[0] - 1) * dt)
                     weights.append(weight)
+        if not weights or min(weights) < 0 or not np.isfinite(weights).all() or sum(weights) <= 0:
+            raise ValueError("Invalid AMP weights")
         total_w = sum(weights)
         self.weights = np.asarray(weights, dtype=np.float64) / total_w
         self.preloaded_s = None
@@ -378,6 +390,7 @@ class AmpMotionDataset:
     def _preload(self, count, seed):
         rng = np.random.default_rng(seed)
         traj_ids = rng.choice(len(self.trajectories), size=count, replace=True, p=self.weights)
+        self.preload_counts = np.bincount(traj_ids, minlength=len(self.trajectories))
         states = torch.empty((count, self.obs_dim), device=self.device, dtype=torch.float32)
         next_states = torch.empty_like(states)
         for tid in np.unique(traj_ids):

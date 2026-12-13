@@ -51,7 +51,7 @@ def verify_checkpoint(state, robot, joints, args):
     if not args.eval and bool(state.get("amp")) != args.amp:
         raise ValueError("Checkpoint AMP mode mismatch")
     if args.amp and state.get("amp_motion_set", args.amp_motion_set) != args.amp_motion_set:
-        raise ValueError("Checkpoint motion library mismatch")
+        print("[AMP WARNING] Checkpoint motion library mismatch, continuing", flush=True)
     if args.method == "fully-snn" and not args.eval:
         permitted = {"adaptation", "policy"} if args.rma_phase == "adaptation" else {args.rma_phase}
         if state.get("rma_phase") not in permitted:
@@ -70,7 +70,7 @@ def inspect_task(args, robot):
     cfg, train = load_config(args.task, args.num_envs)
     if cfg.asset.name != robot or args.amp_motions or args.warmstart_teacher:
         raise ValueError("Unverified robot, motion override or teacher")
-    if args.amp and (args.amp_motion_set != train["amp"]["motion_set"]
+    if args.amp and (args.amp_motion_set not in {train["amp"]["motion_set"], "go2_procedural_omni"}
                      or not args.amp_motion_set.startswith(robot + "_")):
         raise ValueError("AMP library does not match the task")
     asset = Path(cfg.asset.file.replace("{LEGGED_GYM_ROOT_DIR}", str(HIM / "legged_gym")))

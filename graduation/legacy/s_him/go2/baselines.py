@@ -19,7 +19,7 @@ class SHIMGo2B0Cfg(SHIMGo2RoughCfg):
       3. 净空改为 `l1_dual`：平地 0.08 m、前方台阶余量 0.03 m、总上限 0.20 m，权重 -1.0；
       4. 松绑爬楼垂向/高度惩罚（`lin_vel_z=-0.5, base_height=-0.5`）并加 `stumble=-0.5`；
       5. 算法 `desired_kl=0.07`、`entropy=0.002`，S-HIM 继承 `lr_min=5e-5`。
-    AMP 只能使用 Go2 版本 `go2_procedural_omni`（暂无 Go2 台阶专用参考库）。
+    AMP 只能使用 Go2 版本 `go2_omni_stairs_v1`（九段平地与六段楼梯）。
     """
 
     class commands(RoughCfg.commands):

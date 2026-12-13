@@ -85,3 +85,11 @@ PYTHONPATH=. PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /home/qyw/miniconda3/envs/himloco/
 
 - 用户物理机配有 NVIDIA GPU；受限沙盒（如 Codex 沙盒）可能未挂载宿主机 GPU 或 NVIDIA 驱动。
 - 不要根据沙盒内的 `"No CUDA GPUs are available"` 或 NVML 报错推断本机无 GPU；对于需要 GPU 的 Isaac Sim / Isaac Lab 训练或渲染验证，需区分沙盒内 CPU 校验与宿主机 GPU 执行。
+
+## AMP data maintenance
+
+Read [AMP_README.md](AMP_README.md) before selecting references or changing a task. Confirm the robot asset, joint order, task, final motion selection, sampling weights and resume source. Keep original and held-out motions separate. Record overrides and preserve prior receipts. Warn on changes to a valid pool during resume. Never infer an unknown historical pool from today's defaults.
+
+Only byte-identical files may share storage within a repository. Write through a temporary file and atomically replace a single path. Never truncate a linked motion in place. Preserve independent deployment, review similar clips manually and refresh the task and asset tables after changes. Check the loader, probabilities and manifest before launching a long run.
+
+总仓统一管理入口见 [AMP_README.md](AMP_README.md)。运行 scripts/amp_catalog.py 与 scripts/amp_tasks.py 更新索引。独立仓只保留本方法的英文索引，禁止复制全局表。

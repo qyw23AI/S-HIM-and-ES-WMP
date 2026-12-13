@@ -116,6 +116,9 @@ def run(args):
             resume_path = args.checkpoint
             if resume_path is None and getattr(args, "resume_auto", False):
                 resume_path = _find_latest_checkpoint(args.out, prefix="teacher")
+            if args.mode in ("teacher", "distill"):
+                from graduation.rl.amp_manifest import save_manifest
+                save_manifest(args.out, "a1", args.mode, None, [], resume_path)
             saved = torch.load(resume_path, map_location=env.device, weights_only=True) if resume_path else None
             init_saved = (
                 torch.load(args.init_from, map_location=env.device, weights_only=True)
@@ -328,6 +331,9 @@ def run(args):
             resume_path = args.checkpoint
             if resume_path is None and is_distill and getattr(args, "resume_auto", False):
                 resume_path = _find_latest_checkpoint(args.out, prefix="student")
+            if args.mode in ("teacher", "distill"):
+                from graduation.rl.amp_manifest import save_manifest
+                save_manifest(args.out, "a1", args.mode, None, [], resume_path)
             saved = torch.load(resume_path, map_location=env.device, weights_only=True) if resume_path else None
             init_saved = (
                 torch.load(args.init_from, map_location=env.device, weights_only=True)

@@ -1,0 +1,78 @@
+repo,task,robot,pool,count_or_mode,entry_or_asset
+S-HIM,s_him_a1_b0_reflex_climb,a1,a1_procedural_stair_omni,task default,scripts/bench_blind.py
+S-HIM,himloco_a1_b0_reflex_climb,a1,a1_procedural_stair_omni,task default,scripts/bench_blind.py
+S-HIM,s_him_go2_b0_reflex_climb,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
+S-HIM,himloco_go2_b0_reflex_climb,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
+S-HIM,s_him_go2_b0_h8,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
+S-HIM,himloco_go2_b0_h8,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
+S-HIM,s_him_go2_b0_h12,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
+S-HIM,himloco_go2_b0_h12,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
+S-HIM,s_him_go2_b0_swing09,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
+S-HIM,s_him_go2_b0_stairs40,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
+S-HIM,himloco_go2_b0_stairs40,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
+S-HIM,s_him_go2_rough,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
+S-HIM,himloco_go2_amp_rough,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
+S-HIM,s_him_a1_d1_amp_stair30,a1,a1_procedural_stair_omni,task default,scripts/bench_blind.py
+S-HIM,s_him_a1_d2_lookahead_l1_swing,a1,a1_procedural_omni,task default,scripts/bench_blind.py
+S-HIM,s_him_a1_d3_climb_unshackle_airtime,a1,a1_procedural_omni,task default,scripts/bench_blind.py
+S-HIM,s_him_a1_d4_curriculum_outbound,a1,a1_procedural_omni,task default,scripts/bench_blind.py
+S-HIM,s_him_a1_d5_long_multiscale_shim,a1,a1_procedural_omni,task default,scripts/bench_blind.py
+S-HIM,s_him_a1_d6_reflex_synergy_allstar,a1,a1_procedural_stair_omni,task default,scripts/bench_blind.py
+S-HIM,s_him_a1_rough_cmdcur,a1,a1_procedural_omni,task default,scripts/bench_blind.py
+S-HIM,s_him_a1_spike_rough_cmdcur,a1,a1_procedural_omni,task default,scripts/bench_blind.py
+S-HIM,himloco_a1_amp_rough_cmdcur,a1,a1_procedural_omni,task default,scripts/bench_blind.py
+ES-WMP,es_wmp_a1_mixed,a1,off,student/teacher PPO,scripts/bench_parkour.py
+ES-WMP,es_wmp_a1_flat,a1,off,student/teacher PPO,scripts/bench_parkour.py
+ES-WMP,es_wmp_a1_parkour,a1,off,student/teacher PPO,scripts/bench_parkour.py
+ES-WMP,es_wmp_a1_parkour_soft,a1,off,student/teacher PPO,scripts/bench_parkour.py
+ES-WMP,es_wmp_a1_parkour_strict,a1,off,student/teacher PPO,scripts/bench_parkour.py
+MyHIMLoco,mybot_v3_task_gait,mybot_v3,off,stage 3-4,isaaclab_migration/scripts/train.py
+MyHIMLoco,a1,a1,off,stage 1-4,isaaclab_migration/scripts/train.py
+MyHIMLoco,go1,go1,off,stage 1-4,isaaclab_migration/scripts/train.py
+MyHIMLoco,aliengo,aliengo,off,stage 1-4,isaaclab_migration/scripts/train.py
+MyHIMLoco,mybot,mybot,off,stage 1-4,isaaclab_migration/scripts/train.py
+MyHIMLoco,mybot_v2,mybot_v2,off,stage 1-4,isaaclab_migration/scripts/train.py
+MyHIMLoco,mybot_v2_1,mybot_v2_1,off,stage 1-4,isaaclab_migration/scripts/train.py
+MyHIMLoco,mybot_v3,mybot_v3,off,stage 1-4,isaaclab_migration/scripts/train.py
+MyHIMLoco,mybot_v3_with_arm,mybot_v3_with_arm,off,stage 1-4,isaaclab_migration/scripts/train.py
+MyHIMLoco,mybot_v3_bridge_a,mybot_v3,off,stage 1-4,isaaclab_migration/scripts/train.py
+MyHIMLoco,mybot_v3_bridge_b,mybot_v3,off,stage 1-4,isaaclab_migration/scripts/train.py
+MyHIMLoco,wblwbl_dog_v1,wblwbl_dog_v1,off,stage 1-4,isaaclab_migration/scripts/train.py
+MyHIMLoco,wblwbl_dog_v1_crouch,wblwbl_dog_v1,off,stage 1-4,isaaclab_migration/scripts/train.py
+MyHIMLoco,gogowblwbl,gogowblwbl,off,stage 1-4,isaaclab_migration/scripts/train.py
+MyHIMLoco,gogowblwbl_crouch,gogowblwbl,off,stage 1-4,isaaclab_migration/scripts/train.py
+WMP,a1_amp,a1,a1_amp,4,isaaclab_migration/scripts/train.py
+WMP,gogowblwbl_amp,gogowblwbl,gogowblwbl_amp,6,isaaclab_migration/scripts/train.py
+WMP,gogowblwbl_amp --walk_turn_amp_only,gogowblwbl,gogowblwbl_amp --walk_turn_amp_only,4,isaaclab_migration/scripts/train.py
+WMP,wblwbl_dog_v1,wblwbl_dog_v1,wblwbl_dog_v1,4,isaaclab_migration/scripts/train.py
+WMP,wblwbl_dog_v1_amp,wblwbl_dog_v1,wblwbl_dog_v1_amp,4,isaaclab_migration/scripts/train.py
+supermimic,amp_supermimic_parkour,wblwbl_dog_v1,amp_supermimic/data/parkour_training/pool/train.json,6,resources/robots/gogowblwbl/xml/gogowblwbl.xml
+supermimic,amp_supermimic_stepping_stones,wblwbl_dog_v1,amp_supermimic/data/wblwbl/pace/pool/train.json,3,resources/robots/gogowblwbl/xml/gogowblwbl.xml
+supermimic,amp_supermimic_stepping_stones_trot,wblwbl_dog_v1,amp_supermimic/data/wblwbl/stepping_stones_pace_trot/pool/train.json,5,resources/robots/gogowblwbl/xml/gogowblwbl.xml
+supermimic,gogowblwbl_normal,gogowblwbl,amp_supermimic/data/gogowblwbl/normal/train.json,6,resources/robots/gogowblwbl/urdf/gogowblwbl.urdf
+supermimic,gogowblwbl_parkour,gogowblwbl,amp_supermimic/data/gogowblwbl/parkour/train.json,6,resources/robots/gogowblwbl/urdf/gogowblwbl.urdf
+supermimic,gogowblwbl_single_bridge,gogowblwbl,amp_supermimic/data/gogowblwbl/stepping_stones_pace_trot/train.json,5,resources/robots/gogowblwbl/urdf/gogowblwbl.urdf
+supermimic,gogowblwbl_stepping_stones,gogowblwbl,amp_supermimic/data/gogowblwbl/stepping_stones/train.json,3,resources/robots/gogowblwbl/urdf/gogowblwbl.urdf
+supermimic,gogowblwbl_stepping_stones_trot,gogowblwbl,amp_supermimic/data/gogowblwbl/stepping_stones_pace_trot/train.json,5,resources/robots/gogowblwbl/urdf/gogowblwbl.urdf
+supermimic,wblwbl_dog_v1,wblwbl_dog_v1,amp_supermimic/data/flat_trainning/pool/train.json,6,resources/robots/gogowblwbl/xml/gogowblwbl.xml
+supermimic,wblwbl_dog_v1_amp_supermimic_parkour,wblwbl_dog_v1,amp_supermimic/data/parkour_training/pool/train.json,6,resources/robots/gogowblwbl/xml/gogowblwbl.xml
+supermimic,wblwbl_dog_v1_amp_supermimic_stepping_stones,wblwbl_dog_v1,amp_supermimic/data/wblwbl/pace/pool/train.json,3,resources/robots/gogowblwbl/xml/gogowblwbl.xml
+supermimic,wblwbl_dog_v1_amp_supermimic_stepping_stones_trot,wblwbl_dog_v1,amp_supermimic/data/wblwbl/stepping_stones_pace_trot/pool/train.json,5,resources/robots/gogowblwbl/xml/gogowblwbl.xml
+supermimic,wblwbl_dog_v1_open_flat,wblwbl_dog_v1,amp_supermimic/data/flat_trainning/pool/train.json,6,resources/robots/gogowblwbl/xml/gogowblwbl.xml
+supermimic,wblwbl_dog_v1_physx_bridge_trot,wblwbl_dog_v1,amp_supermimic/data/wblwbl/narrow_bridge_trot/train.json,3,resources/robots/gogowblwbl/urdf/gogowblwbl.urdf
+supermimic,wblwbl_dog_v1_physx_flat,wblwbl_dog_v1,split:wblwbl_dog_v1_physx_flat,4,resources/robots/gogowblwbl/urdf/gogowblwbl.urdf
+supermimic,wblwbl_dog_v1_physx_high_wall,wblwbl_dog_v1,amp_supermimic/data/flat_trainning/forward/a1_trot2/train.json,1,resources/robots/gogowblwbl/urdf/gogowblwbl.urdf
+supermimic,wblwbl_dog_v1_physx_open_flat,wblwbl_dog_v1,amp_supermimic/data/flat_trainning/pool/train.json,6,resources/robots/gogowblwbl/urdf/gogowblwbl.urdf
+supermimic,wblwbl_dog_v1_physx_parkour,wblwbl_dog_v1,amp_supermimic/data/flat_trainning/pool/train.json,6,resources/robots/gogowblwbl/urdf/gogowblwbl.urdf
+supermimic,wblwbl_dog_v1_physx_wmp_gap_combos,wblwbl_dog_v1,split:wblwbl_dog_v1_physx_wmp_gap_combos,4,resources/robots/gogowblwbl/urdf/gogowblwbl.urdf
+supermimic,wblwbl_dog_v1_physx_wmp_stair_gap,wblwbl_dog_v1,split:wblwbl_dog_v1_physx_wmp_stair_gap,4,resources/robots/gogowblwbl/urdf/gogowblwbl.urdf
+supermimic,wblwbl_dog_v1_physx_wmp_stair_gap_ramp,wblwbl_dog_v1,split:wblwbl_dog_v1_physx_wmp_stair_gap_ramp,4,resources/robots/gogowblwbl/urdf/gogowblwbl.urdf
+robocon2027_sim_control,gogowblwbl_normal_10000,gogowblwbl,replay,6,deploy_cpp/skills/trackerlab/normal/models/gogowblwbl/gogowblwbl_normal_10000.amp_clips
+robocon2027_sim_control,gogowblwbl_single_bridge_10142,gogowblwbl,replay,5,deploy_cpp/skills/trackerlab/single_bridge/models/gogowblwbl/gogowblwbl_single_bridge_10142.amp_clips
+robocon2027_sim_control,gogowblwbl_stepping_stones_trot_10000,gogowblwbl,replay,5,deploy_cpp/skills/trackerlab/stepping_stones/models/gogowblwbl/gogowblwbl_stepping_stones_trot_10000.amp_clips
+robocon2027_sim_control,gogowblwbl_wmp_20000,gogowblwbl,replay,4,deploy_cpp/skills/wmp/depth_64x64/models/gogowblwbl/gogowblwbl_wmp_20000.amp_clips
+robocon2027_sim_control,gogowblwbl_wmp_20261210_7800,gogowblwbl,replay,6,deploy_cpp/skills/wmp/depth_64x64/models/gogowblwbl/gogowblwbl_wmp_20261210_7800.amp_clips
+WMP,a1_amp (Gym),a1,a1_amp,4,legged_gym/scripts/train.py
+main,bench_fully_snn_amp,a1,a1_author,author preset,scripts/bench_fully_snn_amp.py
+ES-WMP,event_student,a1,off,frozen teacher,scripts/train_event_wmp.py
+robocon2027_sim_control,all_course_env,wblwbl_dog_v1,reference,policy rollout,train_isaaclab/data/himloco_motions.npz

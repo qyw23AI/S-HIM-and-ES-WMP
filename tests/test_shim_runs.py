@@ -40,7 +40,7 @@ def assets(tmp_path):
 @pytest.mark.parametrize("method", ["shim", "ann", "ppo-mlp", "fully-snn"])
 def test_explicit_profiles(assets, method):
     _, args, info, *_ = plan(arguments(method=method), assets)
-    assert info["robot"] == "go2" and info["motion_set"] == "go2_procedural_omni"
+    assert info["robot"] == "go2" and info["motion_set"] == "go2_omni_stairs_v1"
     assert info["task"].startswith("s_him_go2_" if method == "shim" else "himloco_go2_")
     assert args.out.is_relative_to(assets / "s_him" / "go2" / "e02_main_baselines")
     assert not assets.exists()

@@ -282,7 +282,16 @@ def run(args):
         amp_dataset = amp_replay = amp_norm = amp_disc = amp_optimizer = None
         if amp_enabled:
             obs_dim = amp_obs_dim(obs_mode)
+            if not args.amp_motions and env.core.cfg.asset.name in ("go2", "a1"):
+                if (env.core.cfg.asset.name == "go2") != args.amp_motion_set.startswith("go2_"):
+                    raise ValueError("AMP preset robot mismatch")
             motion_paths, amp_leg_order = resolve_amp_motion_files(args.amp_motion_set, args.amp_motions)
+            if args.amp_motions:
+                for source in motion_paths:
+                    identifiers = set(Path(source).parts) | {Path(source).stem.split("_")[0]}
+                    for other in ("go2", "a1"):
+                        if other in identifiers and other != env.core.cfg.asset.name:
+                            raise ValueError(f"Explicit AMP motion robot mismatch: {source}")
             amp_dataset = AmpMotionDataset(
                 motion_paths, time_between_frames=env.step_dt,
                 preload_transitions=args.amp_preload, device=args.device, seed=args.seed,
@@ -439,6 +448,27 @@ def run(args):
             from graduation.experiments.shim_runs import snapshot
 
             snapshot(args, env.core.cfg, defaults, "runtime")
+        manifest = None
+        if not args.eval:
+            from graduation.rl.amp_manifest import save_manifest
+
+            pool = ("explicit" if args.amp_motions else args.amp_motion_set) if amp_enabled else None
+            if pool == "go2_omni_stairs_v1":
+                masses = dict(flat=0., up=0., down=0.)
+                for row, prob in zip(amp_dataset.clips, amp_dataset.weights):
+                    group = ("up" if row["name"].startswith("go2_up_") else
+                             "down" if row["name"].startswith("go2_down_") else "flat")
+                    masses[group] += float(prob)
+                if any(not math.isclose(masses[k], v) for k, v in (("flat", .5), ("up", .35), ("down", .15))):
+                    raise ValueError("Unexpected Go2 AMP probability mass")
+                print(f"[AMP] flat={masses['flat']:.0%} up={masses['up']:.0%} down={masses['down']:.0%}", flush=True)
+            manifest = save_manifest(
+                args.out, env.core.cfg.asset.name, args.task, pool, amp_dataset.clips if amp_enabled else [],
+                args.checkpoint, (checkpoint or {}).get("amp_manifest"), method=args.method,
+                preload_counts=amp_dataset.preload_counts.tolist() if amp_enabled else [],
+                seed=args.seed, preset=getattr(args, "amp_motion_set", None), step_dt=float(env.step_dt), obs_mode=obs_mode,
+                mirror=getattr(args, "amp_mirror_symmetry", False), reverse=getattr(args, "amp_bidirectional", False),
+            )
         weights = args.out / "checkpoints" if managed else args.out
         exports = args.out / "exports" if managed else args.out
 
@@ -454,6 +484,7 @@ def run(args):
                             "iteration": iteration,
                             "model_config": {key: getattr(args, key) for key in model_config_keys} if shim else {}}
             state["robot"] = env.core.cfg.asset.name
+            state["amp_manifest"] = manifest
             if managed:
                 state.update(task=args.task, amp_motion_set=args.amp_motion_set if amp_enabled else None,
                              run_id=args.out.name)
