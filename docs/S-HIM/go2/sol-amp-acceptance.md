@@ -61,3 +61,5 @@ F01 和 F02 到第 2500 轮、F03 和 F04 到第 2250 轮的标称评测均为 0
 逐起点数据见 [F01](../../../runs/sol-go2-amp-20261213/diagnostics/reference-control/F01.json)、[F02](../../../runs/sol-go2-amp-20261213/diagnostics/reference-control/F02.json)、[F03](../../../runs/sol-go2-amp-20261213/diagnostics/reference-control/F03.json)、[F04](../../../runs/sol-go2-amp-20261213/diagnostics/reference-control/F04.json)。
 
 17:47 用户批准平地补训增加参考目标预热。某个平地动作跑完原冷启动预算仍未收敛时，保留全部原断点及评测，并单独创建一次补训。用冻结的同动作参考关节角和速度拟合标准 SuperMimic actor 的初始权重，先检查留出相位的归一化动作误差。之后由 SuperMimic 重新拟合世界模型、更新策略并使用同一组标称阈值和候选筛选规则。预热控制公式、仿真动力学、观测维度和模型导入接口均沿用原定义。 [补训批准](../../../runs/sol-go2-amp-20261213/flat-bootstrap-review.json)
+
+本机 16 环境 F01 预热短测的留出相位归一化动作平均绝对误差为 0.035。恢复时核对相同初始化凭证，从第 2 轮继续到第 3 轮。服务器 4 路均接续原冷启动训练；只有达到原预算仍未收敛的平地动作才触发预热补训。 [预热凭证](../../../runs/sol-go2-amp-20261213/diagnostics/bootstrap-entry-verified/fresh/bootstrap.json) · [恢复凭证](../../../runs/sol-go2-amp-20261213/diagnostics/bootstrap-entry-verified/resume/run_summary.json)
