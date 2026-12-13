@@ -252,6 +252,61 @@ def guarded_runner(cache):
     return module
 
 
+def ascent_cost(feet, riser):
+    """Penalize approach to a vertical face before the toe clears its lip.
+
+    --- [教学导读] ---
+    世界模型没有预测接触力，因此用足球世界坐标构造连续的几何代价。距立面越近、
+    越低，代价越大。提前约 4 cm 开始提供抬脚梯度，目标为球半径加 1 cm 余量。
+    台阶编号由绝对位置给出，平地、首级和顶端平台不额外扣分。
+    """
+    import torch
+    from graduation.experiments.go2_amp_approach import STAIR_TOP
+    from graduation.experiments.go2_amp_references import EDGE, TREAD
+
+    x, z = feet[..., 0], feet[..., 2]
+    level = torch.round((x - EDGE) / TREAD)
+    dx = x - (EDGE + level * TREAD)
+    depth = torch.nn.functional.softplus((level * riser + .032 - z) / .01)
+    active = (level >= 2) & (level <= STAIR_TOP)
+    return (active * torch.exp(-.5 * (dx / .04).square()) * depth * .10).sum(-1)
+
+
+def ascent_mdp(riser):
+    """Share one differentiable toe penalty between real and imagined transitions.
+
+    --- [教学导读] ---
+    复用上游正运动学，按名称匹配足端，保留原有奖励权重、动作空间和动力学。
+    扣分乘控制周期，与上游每秒奖励积分一致。
+    """
+    from trackerLab.tracker_env.mdp.supermimic import MDP
+    from graduation.experiments.go2_amp_references import DT, LEGS
+
+    class AscentMDP(MDP):
+        """Apply the optional ascent cost to the same body poses used for tracking.
+
+        --- [教学导读] ---
+        仅在显式指定上楼补训时构造，避免影响旧实验的断点恢复。
+        """
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.feet = [self.kin.body_names.index(leg + "_foot") for leg in LEGS]
+
+        def reward(self, S, f, a, a_prev, terms=False, *, body_state=None):
+            # [教学] 上游默认仅输出跟踪子集，足端索引属于完整刚体表。
+            bp, br, bv, bw = self.kin.forward(*S, all_bodies=True)
+            if body_state is None:
+                idx = self.kin.tracked_idx
+                body_state = (bp[..., idx, :], br[..., idx, :, :], bv[..., idx, :], bw[..., idx, :])
+            result = super().reward(S, f, a, a_prev, terms, body_state=body_state)
+            cost = DT * ascent_cost(bp[..., self.feet, :], riser)
+            if terms:
+                return result[0] - cost, dict(result[1], ascent_clearance=-cost)
+            return result - cost
+
+    return AscentMDP
+
+
 def train(args, trackerlab, cache, parity):
     """Use the upstream SuperMimic runner and its optimizer checkpoint format."""
     import torch
@@ -259,6 +314,12 @@ def train(args, trackerlab, cache, parity):
     receipt = json.loads(parity.read_text())
     if not receipt.get("passed"):
         raise RuntimeError("Nominal dynamics parity has not passed")
+    mdp_cls = None
+    if args.ascent_clearance:
+        config = Path(args.motion_config)
+        motion = next(m for m in MOTIONS if m.id == config.stem)
+        if motion.riser <= 0 or "first_riser_x" not in json.loads((config.parent / "references.json").read_text()):
+            raise ValueError("Ascent shaping requires the reviewed launch platform and positive stairs")
     restored = None
     if args.resume:
         checkpoint = torch.load(args.resume, map_location="cpu", weights_only=False)
@@ -267,6 +328,14 @@ def train(args, trackerlab, cache, parity):
             raise ValueError("Policy initialization does not match the resumed checkpoint")
         if checkpoint["args"].get("recipe") != args.recipe or checkpoint["args"]["gamma"] != args.gamma:
             raise ValueError("Training recipe or discount changed on resume")
+        if checkpoint["args"].get("ascent_clearance") and not args.ascent_clearance:
+            raise ValueError("Cannot silently disable ascent shaping on resume")
+        if args.ascent_clearance and not checkpoint["args"].get("ascent_clearance"):
+            if Path(args.log_dir).resolve() == Path(args.resume).resolve().parent:
+                raise ValueError("Use a separate output for ascent fine-tuning")
+            args.ascent_source_sha256 = digest(Path(args.resume))
+        else:
+            args.ascent_source_sha256 = checkpoint["args"].get("ascent_source_sha256")
         args.high_loss_windows = checkpoint["args"]["high_loss_windows"]
         args.initialization = checkpoint["args"].get("initialization")
         restored = checkpoint["args"].get("stair_curriculum_levels")
@@ -294,7 +363,9 @@ def train(args, trackerlab, cache, parity):
         library.goal = lambda f, K: original(period + f % period, K)
         seed_policy(args, mdp, library, receipt["nominal"]["controller"])
 
-    module.train(args, app, time.monotonic(), task_cfg=task, simulation_api=(tracking, launch, make_sim))
+    if args.ascent_clearance:
+        mdp_cls = ascent_mdp(motion.riser)
+    module.train(args, app, time.monotonic(), task_cfg=task, mdp_cls=mdp_cls, simulation_api=(tracking, launch, make_sim))
 
 
 def verify_checkpoint(checkpoint, reference, parity):
@@ -366,7 +437,7 @@ def training_args(options):
         ckpt_every=options.checkpoint_every, log_every=min(25, steps), amp="bf16", compile=options.compile,
         allow_tf32=True, keep_optimizer_checkpoints=False, dynamics_sha256=digest(options.parity),
         reference_sha256=digest(options.motion_config.with_suffix(".csv")),
-        bootstrap_reference=options.bootstrap_reference, initialization=None)
+        bootstrap_reference=options.bootstrap_reference, ascent_clearance=options.ascent_clearance, initialization=None)
 
 
 def main():
@@ -393,6 +464,7 @@ def main():
     sub.add_argument("--seed", type=int, default=1)
     sub.add_argument("--compile", action=argparse.BooleanOptionalAction, default=True)
     sub.add_argument("--gamma", type=float, choices=(.99, .97), default=.99)
+    sub.add_argument("--ascent-clearance", action="store_true")
     sub.add_argument("--bootstrap-reference", action="store_true")
     sub = commands.choices["rollout"]
     for field in ("parity", "checkpoint", "threshold-file"):

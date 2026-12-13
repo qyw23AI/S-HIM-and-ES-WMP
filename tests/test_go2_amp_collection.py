@@ -347,3 +347,15 @@ def test_ascent_first_riser_exemption_is_spatial():
     p[-2:, :, 1, 2] = .25
     data["frames"][-2, 12] = -.2
     assert not ascent_clearance(data, .1)[1]
+
+
+def test_ascent_shaping_gradient_and_course_limits():
+    from scripts.go2_amp_backend import ascent_cost
+    feet = torch.tensor([[[EDGE + n * TREAD - .02, 0., (n - 1) * .10 + .022]]
+                         for n in (1, 2, 6, 7)], requires_grad=True)
+    cost = ascent_cost(feet, .10)
+    assert cost.shape == (4,) and cost[0] == cost[3] == 0
+    assert cost[1] > .5 and cost[2] > .5
+    cost.sum().backward()
+    assert feet.grad[1, 0, 2] < 0 and feet.grad[1, 0, 0] > 0
+    assert ascent_cost(feet.detach() + torch.tensor([0., 0., .15]), .10).max() < .01
