@@ -68,6 +68,7 @@ def evaluate(args, env, mdp, library, checkpoint, options):
     policy.to(args.device).eval()
     width = settings["goal_frames"]
     goal_boundary = "hold_final_pose"
+    period_frames = None
     lookahead = partial(library.goal, K=width)
     if getattr(options, "cyclic_flat_goals", False):
         if motion.riser:
@@ -75,6 +76,8 @@ def evaluate(args, env, mdp, library, checkpoint, options):
         goal_boundary = FLAT_GOAL_BOUNDARY
         lookahead = flat_goal_lookahead(
             motion, library, mdp.kin, args.device, options.motion_config, options.cache, width)
+        # [教学] 已逐帧校验的周期平地参考包含四个完整周期和一个重复的终点。
+        period_frames = (library.num_frames - 1) / 4
     rng = torch.Generator(device=args.device).manual_seed(options.seed)
     starts = torch.randperm(min(29, library.num_frames - 47), generator=rng, device=args.device)[:args.num_envs]
     if env.stair_approach:
@@ -175,7 +178,7 @@ def evaluate(args, env, mdp, library, checkpoint, options):
             if env.stair_approach:
                 flight = np.flatnonzero(data["frames"][:, 0] >= FIRST_RISER_X - .04)
                 data = {key: values[flight[0]:] for key, values in data.items()}
-            cut, signature = full_cycles(data)
+            cut, signature = full_cycles(data, period_frames=period_frames)
             if cut is None:
                 discarded["incomplete_gait_cycles"] += 1
                 continue
@@ -187,7 +190,8 @@ def evaluate(args, env, mdp, library, checkpoint, options):
             provenance = {"motion": motion.id, "checkpoint_sha256": checkpoint_hash, "iteration": checkpoint["iteration"],
                 "seed": options.seed, "start_frame": start, "reference_sha256": settings["reference_sha256"],
                 "dynamics_sha256": settings["dynamics_sha256"], "thresholds_sha256": options.thresholds_sha256,
-                "stair_approach": env.stair_approach, "goal_boundary": goal_boundary}
+                "stair_approach": env.stair_approach, "goal_boundary": goal_boundary,
+                "reference_period_frames": period_frames}
             name = write_candidate(options.filtered, cut, signature, metrics, provenance)
             qualified.append({"id": name, **provenance, "metrics": metrics})
     scores = np.asarray([row["ranking"] for row in trials if row["passed"]])

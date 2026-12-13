@@ -76,6 +76,18 @@ def test_flat_goals_continue_only_beyond_scored_reference_end(tmp_path):
     assert digest(csv) == original and library.num_frames == len(frames)
 
 
+def test_cyclic_collection_excludes_partial_steps_at_both_ends():
+    data = flat_rollout()
+    support = data["support"]
+    support.fill(0)
+    for start in (1, 13, 38, 63, 76):
+        support[start:start + 5] = 20.
+    cut, _ = full_cycles(data, period_frames=25)
+    np.testing.assert_array_equal(cut["frames"], data["frames"][13:64])
+    support[38:43] = 0.
+    assert full_cycles(data, period_frames=25) == (None, None)
+
+
 def test_stairs_require_measured_ordered_support_in_both_directions():
     levels = np.repeat(np.arange(4), 3)
     for riser in (.06, -.06):

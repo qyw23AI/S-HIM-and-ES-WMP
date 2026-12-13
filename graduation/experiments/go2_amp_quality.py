@@ -130,8 +130,13 @@ def check_motion(motion, data, thresholds, *, approach=False, full_course=True):
     return metrics
 
 
-def full_cycles(data):
-    """Crop to complete, physically observed gait cycles between repeated FL touchdowns."""
+def full_cycles(data, *, period_frames=None):
+    """Crop to complete, physically observed gait cycles between repeated FL touchdowns.
+
+    --- [教学导读] ---
+    周期平地参考给出步频先验。允许实测周期偏离四分之一，取最长的连续同相落脚段，
+    避免把摆动中的短暂擦地或最后半步当成周期边界。原始采样时钟与关节状态保持实测值。
+    """
     loaded = (data["support"][..., 0] > 8).sum(axis=1) >= 2
     touchdowns = np.flatnonzero(~loaded[:-1] & loaded[1:]) + 1
     # [教学] 制动颤振可在几毫秒内多次改变受力。间隔过短的信号不算一个支撑周期。
@@ -139,7 +144,12 @@ def full_cycles(data):
     for step in touchdowns:
         if not onsets or step - onsets[-1] >= 9:
             onsets.append(int(step))
-    touchdowns = onsets
+    if period_frames is not None:
+        gaps = np.diff(onsets)
+        breaks = np.flatnonzero(np.abs(gaps - period_frames) > period_frames * .25) + 1
+        touchdowns = max(np.split(np.asarray(onsets, dtype=int), breaks), key=len)
+    else:
+        touchdowns = onsets
     if len(touchdowns) < 3 or touchdowns[-1] - touchdowns[0] < 35:
         return None, None
     start, end = touchdowns[0], touchdowns[-1]
