@@ -17,6 +17,6 @@
 |shim-off|[5000](../../../runs/old1/a1-progress-20261213-1415/weights/shim-off-model_005000.pt)|
 |shim-amp|[5000](../../../runs/old1/a1-progress-20261213-1415/weights/shim-amp-model_005000.pt)|
 |ppo-mlp|[5000](../../../runs/old1/a1-progress-20261213-1415/weights/ppo-mlp-model_005000.pt)|
-|FullySNN|12 月 13 日 14:19 最后观测到策略第 2781 轮。计划策略 3750 轮后适应 1250 轮，最终状态待核实。|
+|FullySNN|[5000，适应完成](../../../runs/a1-fullysnn-20261214/fully-adapt/model_005000.pt) · [两阶段验收与平地失稳复核](../progress.md#fully)|
 
 [汇总](../../../runs/old1/a1-progress-20261213-1415/report/01_训练汇总.csv) · [评测](../../../runs/old1/a1-progress-20261213-1415/replay/summary.csv) · [回放](../../../runs/old1/a1-local-20261213-1431/A1-comparison.mp4)
