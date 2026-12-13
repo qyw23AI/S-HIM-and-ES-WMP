@@ -91,25 +91,48 @@ class Queue:
         self.lock = threading.Lock()
         self.thresholds = self.root / "thresholds.json"
         self.compile = args.compile
-        gate_paths = (self.root / "capability.json", self.root / "parity/comparison.json", self.thresholds,
-                      self.root / "raw/references.json", self.root / "trackerlab-sources.sha256",
-                      self.root / "project-sources.sha256", self.root / "project-revision.txt")
+        self.gpus = args.gpus
+        scientific_paths = (self.root / "capability.json", self.root / "parity/comparison.json", self.thresholds,
+                            self.root / "raw/references.json", self.root / "trackerlab-sources.sha256")
+        suffix = "" if args.release is None else f"-{args.release}"
+        inventory = self.root / f"project-sources{suffix}.sha256"
+        revision = self.root / f"project-revision{suffix}.txt"
+        gate_paths = (*scientific_paths, inventory, revision)
+        expansion_path = self.root / "capacity-expansion.json"
+        if len(args.gpus) == 4:
+            gate_paths = (*gate_paths, expansion_path)
         identity = {file.name: digest(file) for file in gate_paths}
-        for inventory in gate_paths[4:6]:
-            subprocess.run(["sha256sum", "--quiet", "-c", str(inventory)], check=True)
+        for manifest in (scientific_paths[-1], inventory):
+            subprocess.run(["sha256sum", "--quiet", "-c", str(manifest)], check=True)
         capability = load(gate_paths[0])
-        if (not capability["passed"] or capability["parallel_4096"] != args.gpus or
+        if (not capability["passed"] or capability["parallel_4096"] != args.gpus[:2] or
                 not capability.get("simultaneous_capacity", {}).get("overlap_samples") or
                 capability["compile"] != args.compile or not load(gate_paths[1])["passed"] or
                 capability["parity_sha256"] != identity["comparison.json"]):
             raise ValueError("Parity or dedicated two-GPU 4096-environment pilot receipt is missing")
+        if len(args.gpus) == 4:
+            expansion = load(expansion_path)
+            if (expansion["initial_gpus"] + expansion["added_gpus"] != args.gpus or
+                    expansion["compile"] != args.compile or not expansion["measurements"]["overlap_samples"] or
+                    expansion["initial_capacity_sha256"] != identity["capability.json"] or
+                    expansion["parity_sha256"] != identity["comparison.json"]):
+                raise ValueError("Four-GPU capacity expansion has not passed")
         if self.path.exists():
             self.state = load(self.path)
             if self.state["inputs"] != identity or self.state["compile"] != self.compile:
-                raise ValueError("A frozen queue input changed")
+                previous = self.state["inputs"]
+                if (not args.expand or len(args.gpus) != 4 or self.state["worker_gpus"] != args.gpus[:2] or
+                        self.state["compile"] != self.compile or any(previous.get(file.name) != identity[file.name]
+                                                                      for file in scientific_paths)):
+                    raise ValueError("A frozen queue input changed")
+                saved_release = {key: self.state[key] for key in ("inputs", "project_revision", "worker_gpus")}
+                self.state.setdefault("previous_releases", []).append(saved_release)
+                self.adopt_expansion(args.gpus[2:])
+                self.state.update(inputs=identity, worker_gpus=args.gpus, project_revision=revision.read_text().strip())
+                self.save()
         else:
             self.state = {"inputs": identity, "compile": self.compile, "paused": None,
-                "project_revision": gate_paths[-1].read_text().strip(), "worker_gpus": args.gpus,
+                "project_revision": revision.read_text().strip(), "worker_gpus": args.gpus,
                 "pending": [m.id for m in MOTIONS], "actions": {m.id: {"status": "pending", "stage": "train",
                     "iteration": 0, "latest": None, "best": None, "qualified_best": None, "streak": 0,
                     "budget": 5000 if not m.riser else 10000, "train_retries": 0, "collect_count": 0,
@@ -123,7 +146,19 @@ class Queue:
         self.state["updated_utc"] = utc_now()
         write_json(self.path, self.state)
 
-    def claim(self):
+    def adopt_expansion(self, cards):
+        """Bind already-running additional actions without claiming or repeating their training."""
+        claims = self.root / "expansion-claims.json"
+        if not claims.exists():
+            return
+        rows = load(claims)
+        for (action, event), gpu in zip(rows.items(), cards, strict=True):
+            current = self.state["actions"][action]
+            if current["status"] != "pending" or current["history"] or event["gpu"] != gpu or not event["external_lease"]:
+                raise ValueError("Expansion attempted to replace an existing action")
+            current.update(status="training", inflight=event)
+
+    def claim(self, gpu=None):
         with self.lock:
             if self.state["paused"]:
                 return None
@@ -136,6 +171,9 @@ class Queue:
                 return "stairs-pilot"
             for action in self.state["pending"]:
                 if action in self.active or (not flat_done and not action.startswith("F")):
+                    continue
+                job = actions[action].get("inflight")
+                if gpu and job and job["gpu"] != gpu and job["gpu"] in self.gpus:
                     continue
                 self.active.add(action)
                 return action
@@ -178,7 +216,8 @@ class Queue:
             event = {"key": key, "stage": stage, "gpu": gpu, "started_utc": utc_now(), "target": milestone,
                      "seed": int(action[1:]) * 100000 + (ord(action[0]) - 65) * 1000000 + len(current["history"]) + 1}
             if current["inflight"]:
-                current["history"].append({**current["inflight"], "result": "interrupted_before_receipt"})
+                previous_result = current["inflight"].pop("handoff_result", "interrupted_before_receipt")
+                current["history"].append({**current["inflight"], "result": previous_result})
             current["inflight"] = event
             current["status"] = {"train": "training", "evaluate": "checking", "collect": "collecting"}[stage]
             self.save()
@@ -211,8 +250,12 @@ class Queue:
         directory = self.folder(action)
         inflight = current["inflight"]
         if inflight and inflight["stage"] == "train":
+            if inflight.get("external_lease"):
+                with (directory / inflight["key"] / "worker.lock").open("a") as lease:
+                    fcntl.flock(lease, fcntl.LOCK_EX)
             with self.lock:
-                self.recover_train(current, directory / inflight["key"], inflight)
+                if self.recover_train(current, directory / inflight["key"], inflight):
+                    inflight["handoff_result"] = "checkpoint_recovered_at_worker_handoff"
         event, folder = self.begin(action, gpu)
         stage, seed = event["stage"], event["seed"]
         if stage == "train":
@@ -290,7 +333,7 @@ class Queue:
 
     def worker(self, gpu):
         while True:
-            action = self.claim()
+            action = self.claim(gpu)
             if action is None:
                 with self.lock:
                     if self.state["paused"] or not self.state["pending"]:
@@ -314,19 +357,72 @@ class Queue:
                     self.active.remove(action)
 
 
+def prime_expansion(args):
+    """Start the extra flat lanes while the original training children finish their current segment."""
+    root = args.root
+    if len(args.gpus) != 4:
+        raise ValueError("Expansion priming requires the original and added GPU pairs")
+    receipt = load(root / "capacity-expansion.json")
+    state = load(root / "queue.json")
+    if (receipt["initial_gpus"] + receipt["added_gpus"] != args.gpus or receipt["compile"] != args.compile or
+            receipt["initial_capacity_sha256"] != digest(root / "capability.json") or
+            receipt["parity_sha256"] != digest(root / "parity/comparison.json") or
+            not receipt["measurements"]["overlap_samples"] or state["worker_gpus"] != args.gpus[:2]):
+        raise ValueError("Expansion capacity or live queue identity does not match")
+    destination = root / "expansion-claims.json"
+    if destination.exists():
+        raise FileExistsError(destination)
+    candidates = [action for action in state["pending"] if action.startswith("F") and
+                  state["actions"][action]["status"] == "pending" and not state["actions"][action]["history"]][:2]
+    if len(candidates) != 2:
+        raise ValueError("Two unclaimed flat jobs are needed to overlap the handoff")
+    jobs = {}
+    leases = {}
+    for action, gpu in zip(candidates, args.gpus[2:]):
+        event = {"key": f"train-expansion-{uuid4().hex[:8]}", "stage": "train", "gpu": gpu,
+            "started_utc": utc_now(), "target": 1000, "external_lease": True,
+            "seed": int(action[1:]) * 100000 + (ord(action[0]) - 65) * 1000000 + 1}
+        folder = root / "actions" / action / event["key"]
+        folder.mkdir(parents=True)
+        lease = (folder / "worker.lock").open("a")
+        fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        jobs[action], leases[action] = event, lease
+    write_json(destination, jobs)
+
+    def run(action):
+        job = jobs[action]
+        folder = root / "actions" / action / job["key"]
+        with leases[action] as lease:
+            command = backend(root, action, "train", folder, folder / "training",
+                "--iterations", job["target"], "--seed", job["seed"], "--checkpoint-every", 50,
+                "--compile" if args.compile else "--no-compile")
+            code = run_command(command, root, job["gpu"], folder / "run.log", lock_fd=lease.fileno())
+            write_json(folder / "expansion_train_exit.json", {"returncode": code, "ended_utc": utc_now()})
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(run, jobs))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("root", type=lambda value: Path(value).resolve())
-    parser.add_argument("--gpus", nargs=2, required=True, metavar="GPU_UUID")
+    parser.add_argument("--gpus", nargs="+", required=True, metavar="GPU_UUID")
     parser.add_argument("--compile", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--resume-paused", action="store_true")
+    parser.add_argument("--release", help="Version suffix on the deployed source manifests")
+    parser.add_argument("--expand", action="store_true", help="Record one verified extension of an existing two-GPU queue")
+    parser.add_argument("--prime-expansion", action="store_true", help="Start extra workers while the old supervisor is quiesced")
     args = parser.parse_args()
-    if len(set(args.gpus)) != 2 or any(not gpu.startswith("GPU-") for gpu in args.gpus):
-        parser.error("Supply two distinct physical GPU UUIDs")
+    if len(args.gpus) not in (2, 4) or len(set(args.gpus)) != len(args.gpus) or any(
+            not gpu.startswith("GPU-") for gpu in args.gpus):
+        parser.error("Supply two or four distinct physical GPU UUIDs")
+    if args.prime_expansion:
+        prime_expansion(args)
+        return
     with (args.root / "queue.lock").open("a") as lease:
         fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
         queue = Queue(args, lease.fileno())
-        with ThreadPoolExecutor(max_workers=2) as pool:
+        with ThreadPoolExecutor(max_workers=len(args.gpus)) as pool:
             list(pool.map(queue.worker, args.gpus))
 
 

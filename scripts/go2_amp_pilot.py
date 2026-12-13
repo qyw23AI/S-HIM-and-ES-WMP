@@ -53,29 +53,29 @@ def test_collection(root, output, gpu, action, checkpoint, threshold, lease):
     return report
 
 
-def confirm_overlap(root, output, gpus, lease, compile_model):
-    """Measure both populated 4096-environment workers before enabling the production queue."""
+def confirm_overlap(root, output, gpus, lease, compile_model, *, alongside=(), actions=("F01", "F02")):
+    """Measure simultaneous GPU activity while every newly allocated worker trains."""
     hardware = []
     with ThreadPoolExecutor(max_workers=2) as executor:
         futures = [executor.submit(test_run, root, output, gpu, motion, lease, count=4096,
                                    iterations=30, compile_model=compile_model)
-                   for gpu, motion in zip(gpus, ("F01", "F02"))]
+                   for gpu, motion in zip(gpus, actions)]
         while not all(future.done() for future in futures):
             output_csv = subprocess.check_output(["nvidia-smi", "--query-gpu=uuid,memory.used,utilization.gpu",
                                                   "--format=csv,noheader,nounits"], text=True)
             probes = {}
             for line in output_csv.splitlines():
                 gpu, memory, load_pct = (part.strip() for part in line.split(","))
-                if gpu in gpus:
+                if gpu in (*gpus, *alongside):
                     probes[gpu] = {"used_mib": int(memory), "utilization_percent": int(load_pct)}
             hardware.append({"unix_time": time.time(), "gpus": probes})
             time.sleep(1.)
         summaries = [f.result()[1] for f in futures]
     write_json(output / "hardware.json", hardware)
     overlap = sum(all(state["gpus"].get(gpu, {}).get("used_mib", 0) >= 6000 and
-                      state["gpus"][gpu]["utilization_percent"] >= 10 for gpu in gpus) for state in hardware)
+                      state["gpus"][gpu]["utilization_percent"] >= 10 for gpu in (*gpus, *alongside)) for state in hardware)
     if overlap < 3:
-        raise RuntimeError(f"Two simultaneous active 4096 workers were not verified: {output}")
+        raise RuntimeError(f"Simultaneous active 4096 workers were not verified: {output}")
     return {"overlap_samples": overlap, "sample_seconds": 1., "hardware_sha256": digest(output / "hardware.json"),
             "dual_4096": summaries}
 
@@ -87,6 +87,8 @@ def main():
     parser.add_argument("--trial", type=int, required=True)
     parser.add_argument("--compile", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--confirm-overlap", action="store_true")
+    parser.add_argument("--alongside", nargs=2, metavar="ACTIVE_GPU_UUID",
+                        help="Validate two additional cards while the first two remain in production")
     args = parser.parse_args()
     root, gpus = args.root, args.gpus
     if len(set(gpus)) != 2:
@@ -94,11 +96,24 @@ def main():
     parity = root / "parity/comparison.json"
     if not load(parity)["passed"]:
         raise SystemExit("Physical parity has not passed")
-    with (root / "queue.lock").open("a") as lock:
+    if args.alongside and len(set(gpus + args.alongside)) != 4:
+        parser.error("Capacity expansion requires four distinct GPUs")
+    lease_name = "expansion-pilot.lock" if args.alongside else "queue.lock"
+    with (root / lease_name).open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         lease = lock.fileno()
         folder = root / f"pilot-{args.trial:02d}"
         folder.mkdir()
+        if args.alongside:
+            baseline = load(root / "capability.json")
+            if baseline["parallel_4096"] != args.alongside or not baseline["simultaneous_capacity"]["overlap_samples"]:
+                raise ValueError("The existing GPU pair must match the previous capacity receipt")
+            measurement = confirm_overlap(root, folder, gpus, lease, args.compile,
+                                          alongside=args.alongside, actions=("F03", "F04"))
+            write_json(root / "capacity-expansion.json", {"added_gpus": gpus, "initial_gpus": args.alongside,
+                "compile": args.compile, "parity_sha256": digest(parity), "measurements": measurement,
+                "initial_capacity_sha256": digest(root / "capability.json")})
+            return
         if args.confirm_overlap:
             path = root / "capability.json"
             receipt = load(path)

@@ -4,7 +4,7 @@
 
 ## 运行入口和证据
 
-本次服务器为 `ncrc3090`，实验根目录为 `/data/qyw/graduation/sol-go2-amp-20261213`。GPU 0、1 各自绑定一个 UUID，训练进程内设备均为 `cuda:0`。
+本次服务器为 `ncrc3090`，实验根目录为 `/data/qyw/graduation/sol-go2-amp-20261213`。首发使用 GPU 0、1。按追加指令，将 GPU 2、3 纳入同一队列。每卡各自绑定一个 UUID，训练进程内设备均为 `cuda:0`。
 
 | 检查 | 验收方法 | 记录 |
 |---|---|---|
@@ -15,6 +15,7 @@
 | 断点恢复 | 比较恢复前后的迭代和优化器状态。SuperMimic 恢复权重与优化器，重新填充回放缓冲区 | `pilot-*/*/training/run_summary.json` 和正式任务各段 `training/args.json` |
 | 仿真扰动 | 固定控制频率、增益、执行器与限位。训练仅设置机器人形状摩擦 0.90–1.10，地面系数为 1，由 average 合成到约 0.95–1.05。标称评测摩擦为 1，关闭随机化、扰动和辅助力 | `thresholds.json`、`simulator_contract.json` 和评测记录 |
 | 双路顺序 | 每路仅领取一个动作。六项平地均自动通过或达到重试上限后，先探测 U01、D01、U03，再解锁楼梯五项 | `queue.json` 中的动作状态、尝试记录和 `stair_pilot` |
+| 扩到四路 | 两张新增卡各做 4096 环境试跑并记录与原两路的重叠 GPU 负载。旧调度器停止发新任务，正在跑的两路继续到原定断点。两张新卡并行领取平地动作，随后四路共用阶段门控与动作租约 | `capacity-expansion.json`、`expansion-handoff.json`、`expansion-claims.json`、`queue.json` 的 `previous_releases` |
 | 自动收敛 | 平地从 1000 轮、楼梯从 2000 轮开始，每 250 轮按独立起点评测。至少 75% 回合通过各项物理门槛并连续通过 3 次才转采集 | `actions/<动作>/evaluate-*/evaluation.json` |
 | 补采和补训 | 初始预算平地 5000 轮、楼梯 10000 轮。每动作最多 3 次补采和 2 次补训。到上限后保留最优断点和已有合格候选，标记跳过并继续排队。公共动力学或 GPU 资源异常暂停队列 | `queue.json` 的 `history`、`reason` 和 `paused` |
 | 候选物理筛选 | 检查跨重置、摔倒、辅助力、碰撞、关节硬限位及持续饱和。核对方向、速度和连续跨阶。以滑移、冲击、异常摆动、关节平顺性、参考误差和单位距离能耗排名，按完整步态周期去重 | 50 Hz 姿态与 200 Hz 物理证据、`collect-*/evaluation.json` 和 `filtered/index.json` |

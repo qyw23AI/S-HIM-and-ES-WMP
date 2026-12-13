@@ -90,3 +90,20 @@ def test_flat_barrier_and_exclusive_claim():
     queue.state["stair_pilot"] = {"passed": True}
     assert queue.claim() == "U01"
     assert queue.claim() == "D01"
+
+
+def test_expanded_queue_respects_inflight_gpu_affinity():
+    import threading
+
+    queue = object.__new__(Queue)
+    queue.lock = threading.Lock()
+    queue.active = set()
+    queue.gpus = ["gpu0", "gpu1", "gpu2", "gpu3"]
+    queue.state = {"pending": ["F01", "F02", "F03", "F04"], "paused": None, "actions": {
+        m.id: {"status": "training", "inflight": {"gpu": f"gpu{int(m.id[1:]) - 1}"}}
+        for m in MOTIONS[:6]}}
+    assert queue.claim("gpu3") == "F04"
+    assert queue.claim("gpu0") == "F01"
+    assert queue.claim("gpu1") == "F02"
+    assert queue.claim("gpu2") == "F03"
+    assert queue.claim("gpu3") is None
