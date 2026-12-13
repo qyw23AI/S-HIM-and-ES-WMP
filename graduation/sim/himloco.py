@@ -428,6 +428,37 @@ def prepare_blind_asset(legacy):
     legacy.asset.file = str(output)
 
 
+def install_tilt_termination(core, step_dt):
+    """Terminate after 0.5 s of continuous body tilt strictly above 70 degrees.
+
+    --- [教学导读] ---
+    机身系单位重力的 z 分量为 -cos(倾角)，直立时为 -1，侧躺时接近 0。
+    每个环境独立按控制周期计数，20 ms 对应连续 25 步。回正或复位即清零，
+    避免把不同回合或多次短暂碰撞的倾斜时间累加。接触和超时仍由原逻辑判断。
+    """
+    import math
+    import torch
+
+    threshold = -math.cos(math.radians(70.0))
+    steps = math.ceil(0.5 / step_dt)
+    count = torch.zeros(core.num_envs, device=core.device, dtype=torch.int32)
+    original_check = core.check_termination
+    original_reset = core.reset_idx
+
+    def check_termination():
+        original_check()
+        tilted = core.projected_gravity[:, 2] > threshold
+        count.add_(1).masked_fill_(~tilted, 0)
+        core.reset_buf.logical_or_(count >= steps)
+
+    def reset_idx(env_ids):
+        count[env_ids] = 0
+        return original_reset(env_ids)
+
+    core.check_termination = check_termination
+    core.reset_idx = reset_idx
+
+
 def make_blind_env(args):
     """Build the A1 scene with the requested terrain, rewards, and command curriculum."""
     from himloco_lab.adapter import LegacyRunnerAdapter
@@ -488,4 +519,5 @@ def make_blind_env(args):
             threshold=getattr(args, "cmd_curriculum_threshold", commands.curriculum_threshold),
             stratify=getattr(args, "cmd_curriculum_stratify", commands.curriculum_stratify),
         )
+    install_tilt_termination(env.core, env.step_dt)
     return env, LegacyRunnerAdapter(env), defaults

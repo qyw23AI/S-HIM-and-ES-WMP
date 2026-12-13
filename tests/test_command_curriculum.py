@@ -13,10 +13,36 @@ from graduation.sim.himloco import (
     make_blind_env,
     protect_low_speed_terrain_curriculum,
     install_climb_aware_terrain_curriculum,
+    install_tilt_termination,
 )
 
 
 class StairMechanicsTest(unittest.TestCase):
+    def test_tilt_requires_consecutive_steps_and_preserves_existing_resets(self):
+        import math
+        core = make_core(4)
+        core.projected_gravity = torch.zeros(4, 3)
+        core.projected_gravity[1, 2] = -math.cos(math.radians(70))
+        core.reset_idx = Mock()
+        original = torch.tensor([False, False, False, True])
+        core.check_termination = lambda: setattr(core, "reset_buf", original.clone())
+        install_tilt_termination(core, 0.02)
+        for _ in range(24):
+            core.check_termination()
+            torch.testing.assert_close(core.reset_buf, original)
+        core.reset_idx(torch.tensor([2]))
+        core.projected_gravity[1, 2] = 0
+        core.check_termination()
+        self.assertEqual(core.reset_buf.tolist(), [True, False, False, True])
+        core.projected_gravity[1, 2] = -1
+        core.check_termination()
+        core.projected_gravity[1, 2] = 0
+        for _ in range(24):
+            core.check_termination()
+            self.assertFalse(core.reset_buf[1])
+        core.check_termination()
+        self.assertTrue(core.reset_buf[1])
+
     def test_dual_clearance_uses_step_margin_and_caps_the_requirement(self):
         def core_with(step_height):
             return SimpleNamespace(
@@ -311,7 +337,8 @@ class CommandCurriculumTest(unittest.TestCase):
     def test_factory_enables_curriculum_from_flag_or_named_task(self):
         modules = {
             "himloco_lab.adapter": SimpleNamespace(LegacyRunnerAdapter=Mock()),
-            "himloco_lab.env": SimpleNamespace(HIMLabEnv=lambda cfg: SimpleNamespace(cfg=cfg, core=make_core())),
+            "himloco_lab.env": SimpleNamespace(HIMLabEnv=lambda cfg: SimpleNamespace(
+                cfg=cfg, step_dt=0.02, core=SimpleNamespace(**vars(make_core()), check_termination=Mock(), reset_idx=Mock()))),
             "himloco_lab.env_cfg": SimpleNamespace(make_env_cfg=lambda legacy, *args: SimpleNamespace(legacy=legacy)),
         }
         args = SimpleNamespace(terrain="flat", num_envs=10, device="cpu", seed=1)
