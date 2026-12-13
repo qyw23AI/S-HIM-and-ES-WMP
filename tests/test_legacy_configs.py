@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from graduation.legacy import TASKS, class_to_dict, list_tasks, load_config
+from graduation.legacy.s_him.common.base import BlindBaseCfg, BlindBaseCfgPPO
 from graduation.legacy.base.s_him_base_config import SHIMBaseCfg, SHIMBaseCfgPPO
 from graduation.legacy.es_wmp.es_wmp_config import ESWMPA1ParkourCfg, ESWMPA1ParkourStrictCfg
 from graduation.paths import HIM, ROOT, WMP
@@ -95,26 +96,26 @@ for task in list_tasks():
 
     def test_registry_has_only_the_active_tasks_with_independent_blind_configs(self):
         blind_modules = {
-            "s_him_a1_rough_cmdcur": "s_him_rough_cmdcur_config",
-            "s_him_a1_spike_rough_cmdcur": "s_him_spike_rough_cmdcur_config",
-            "himloco_a1_amp_rough_cmdcur": "himloco_ann_rough_cmdcur_config",
+            "s_him_a1_rough_cmdcur": "a1.rough",
+            "s_him_a1_spike_rough_cmdcur": "a1.spike",
+            "himloco_a1_amp_rough_cmdcur": "a1.ann",
         }
         go2_modules = {
-            "s_him_go2_rough": "s_him_rough_cmdcur_config",
-            "himloco_go2_amp_rough": "s_him_rough_cmdcur_config",
+            "s_him_go2_rough": "go2.robot",
+            "himloco_go2_amp_rough": "go2.robot",
         }
         b0_modules = {
-            "s_him_a1_b0_reflex_climb": "s_him_rough_cmdcur_config",
-            "himloco_a1_b0_reflex_climb": "s_him_rough_cmdcur_config",
-            "s_him_go2_b0_reflex_climb": "s_him_rough_cmdcur_config",
-            "himloco_go2_b0_reflex_climb": "s_him_rough_cmdcur_config",
-            "s_him_go2_b0_h8": "s_him_rough_cmdcur_config",
-            "himloco_go2_b0_h8": "s_him_rough_cmdcur_config",
-            "s_him_go2_b0_h12": "s_him_rough_cmdcur_config",
-            "himloco_go2_b0_h12": "s_him_rough_cmdcur_config",
-            "s_him_go2_b0_stairs40": "s_him_rough_cmdcur_config",
-            "himloco_go2_b0_stairs40": "s_him_rough_cmdcur_config",
-            "s_him_go2_b0_swing09": "s_him_rough_cmdcur_config",
+            "s_him_a1_b0_reflex_climb": "a1.baselines",
+            "himloco_a1_b0_reflex_climb": "a1.baselines",
+            "s_him_go2_b0_reflex_climb": "go2.baselines",
+            "himloco_go2_b0_reflex_climb": "go2.baselines",
+            "s_him_go2_b0_h8": "go2.ablations",
+            "himloco_go2_b0_h8": "go2.ablations",
+            "s_him_go2_b0_h12": "go2.ablations",
+            "himloco_go2_b0_h12": "go2.ablations",
+            "s_him_go2_b0_stairs40": "go2.ablations",
+            "himloco_go2_b0_stairs40": "go2.ablations",
+            "s_him_go2_b0_swing09": "go2.ablations",
         }
         self.assertEqual({task for task in TASKS if not task.startswith("s_him_a1_d")},
                          blind_modules.keys() | go2_modules.keys() | b0_modules.keys() | {
@@ -130,8 +131,10 @@ for task in list_tasks():
                 module = importlib.import_module(cls.__module__)
                 ppo_cls = getattr(module, f"{cls.__name__}PPO")
                 self.assertEqual(ppo_cls.__module__, cls.__module__)
-                self.assertEqual(cls.__bases__, (SHIMBaseCfg,))
-                self.assertEqual(ppo_cls.__bases__, (SHIMBaseCfgPPO,))
+                self.assertTrue(issubclass(cls, BlindBaseCfg))
+                self.assertTrue(issubclass(ppo_cls, BlindBaseCfgPPO))
+                self.assertEqual(issubclass(cls, SHIMBaseCfg), "_a1_" in task)
+                self.assertEqual(issubclass(ppo_cls, SHIMBaseCfgPPO), "_a1_" in task)
         for task, module_name in go2_modules.items():
             with self.subTest(task=task):
                 cfg, _ = load_config(task)
@@ -139,8 +142,10 @@ for task in list_tasks():
                 self.assertEqual(cls.__module__, f"graduation.legacy.s_him.{module_name}")
                 module = importlib.import_module(cls.__module__)
                 ppo_cls = getattr(module, f"{cls.__name__}PPO")
-                self.assertTrue(issubclass(cls, SHIMBaseCfg))
-                self.assertTrue(issubclass(ppo_cls, SHIMBaseCfgPPO))
+                self.assertTrue(issubclass(cls, BlindBaseCfg))
+                self.assertTrue(issubclass(ppo_cls, BlindBaseCfgPPO))
+                self.assertEqual(issubclass(cls, SHIMBaseCfg), "_a1_" in task)
+                self.assertEqual(issubclass(ppo_cls, SHIMBaseCfgPPO), "_a1_" in task)
                 self.assertEqual(cfg.asset.name, "go2")
         for task, module_name in b0_modules.items():
             with self.subTest(task=task):
@@ -149,8 +154,10 @@ for task in list_tasks():
                 self.assertEqual(cls.__module__, f"graduation.legacy.s_him.{module_name}")
                 module = importlib.import_module(cls.__module__)
                 ppo_cls = getattr(module, f"{cls.__name__}PPO")
-                self.assertTrue(issubclass(cls, SHIMBaseCfg))
-                self.assertTrue(issubclass(ppo_cls, SHIMBaseCfgPPO))
+                self.assertTrue(issubclass(cls, BlindBaseCfg))
+                self.assertTrue(issubclass(ppo_cls, BlindBaseCfgPPO))
+                self.assertEqual(issubclass(cls, SHIMBaseCfg), "_a1_" in task)
+                self.assertEqual(issubclass(ppo_cls, SHIMBaseCfgPPO), "_a1_" in task)
                 # B0 training contract.
                 self.assertEqual(cfg.asset.name, "go2" if "go2" in task else "a1")
                 self.assertEqual(cfg.commands.resampling_time, 15.0)
