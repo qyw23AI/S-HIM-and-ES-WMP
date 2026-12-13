@@ -67,10 +67,10 @@ def run_command(command, root, gpu, log, *, lock_fd):
         stream.flush()
         result = subprocess.run(command, env=environment, stdout=stream, stderr=subprocess.STDOUT,
                                pass_fds=(lock_fd,), timeout=6 * 3600, check=False)
-    if result.returncode != 0:
-        content = log.read_text(errors="replace")
-        if any(fragment in content for fragment in ("Common dynamics mismatch", "Reference snapshot changed",
-               "Checkpoint dynamics or single-motion reference identity changed", "CUDA out of memory")):
+    with log.open(errors="replace") as stream:
+        shared_failures = ("Common dynamics mismatch", "Reference snapshot changed",
+                           "Checkpoint dynamics or single-motion reference identity changed", "CUDA out of memory")
+        if any(any(fragment in line for fragment in shared_failures) for line in stream):
             raise RuntimeError(f"Shared runtime gate failed: {log}")
     return result.returncode
 
@@ -99,6 +99,7 @@ class Queue:
             subprocess.run(["sha256sum", "--quiet", "-c", str(inventory)], check=True)
         capability = load(gate_paths[0])
         if (not capability["passed"] or capability["parallel_4096"] != args.gpus or
+                not capability.get("simultaneous_capacity", {}).get("overlap_samples") or
                 capability["compile"] != args.compile or not load(gate_paths[1])["passed"] or
                 capability["parity_sha256"] != identity["comparison.json"]):
             raise ValueError("Parity or dedicated two-GPU 4096-environment pilot receipt is missing")
@@ -303,7 +304,7 @@ class Queue:
                     while self.state["actions"][action]["status"] not in END_STATES and not self.state["paused"]:
                         if self.process(action, gpu):
                             break
-            except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
+            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
                 with self.lock:
                     self.state["paused"] = {"action": action, "gpu": gpu, "message": str(exc), "time": utc_now()}
                     self.save()
