@@ -480,7 +480,9 @@ def rollout(options):
                     candidate["args"][key] != ck["args"][key]
                     for key in ("obs_mode", "goal_frames", "hist", "action_limit", "amp")):
                 raise ValueError("Incompatible screening checkpoint")
-            report = evaluate(args, env, mdp, library, candidate, job)
+            # [教学] 上一回合的动作帧缓存由推理模式创建，下一次重置也必须在相同模式内更新。
+            with torch.inference_mode():
+                report = evaluate(args, env, mdp, library, candidate, job)
             if getattr(options, "screen_list", None):
                 print("screen", job.checkpoint, report["rejections"], report["retained"], flush=True)
                 if report["retained"] or (options.output / "stop").exists():
