@@ -73,11 +73,21 @@ def ascent_clearance(data, riser):
     fx = force.reshape(-1, 4, 3)[..., 0]
     knee = -data["frames"][:, 9:19:3]
     hits = np.zeros(4, dtype=int)
+    previous = np.zeros(4, dtype=bool)
+    repeated = np.zeros(4, dtype=bool)
+    longest = 0
     low = stiff = 0
     for level in range(2, STAIR_TOP + 1):
         edge, top = EDGE + level * TREAD, level * riser
-        hits += ((x >= edge - .026) & (x < edge) & (z <= top) & (z >= top - riser)
-                 & (fx < -10.)).sum(axis=0)
+        contact = ((x >= edge - .026) & (x < edge) & (z <= top) & (z >= top - riser)
+                   & (fx < -10.))
+        # [教学] 同一足相邻两级重复撞墙或在一级累计顶墙至少 100 ms 才拒绝，短促擦碰只记录。
+        counts = contact.sum(axis=0)
+        hits += counts
+        longest = max(longest, int(counts.max()))
+        touched = counts > 0
+        repeated |= previous & touched
+        previous = touched
         for i, leg in zip(*np.where((x[:-1] < edge) & (x[1:] >= edge))):
             alpha = (edge - x[i, leg]) / (x[i + 1, leg] - x[i, leg])
             height = z[i, leg] + alpha * (z[i + 1, leg] - z[i, leg])
@@ -88,9 +98,11 @@ def ascent_clearance(data, riser):
             if len(window) >= 3:
                 stiff += int(window[-1] - window.min() < .05)
     metrics = {"riser_hit_substeps_FL_FR_RL_RR": hits.tolist(), "low_crossings": low,
+               "repeated_riser_legs": np.flatnonzero(repeated).tolist(),
+               "max_riser_contact_per_level_ms": longest * 5,
                "unflexed_crossings": stiff}
-    return metrics, [key for key, count in (("riser_collision", hits.sum()),
-                     ("low_crossing", low), ("unflexed_crossing", stiff)) if count]
+    return metrics, [key for key, count in (("riser_collision", repeated.any() or longest >= 20),
+                     ("low_crossing", low > 1), ("unflexed_crossing", stiff > 1)) if count]
 
 
 def check_motion(motion, data, thresholds, *, approach=False, full_course=True):

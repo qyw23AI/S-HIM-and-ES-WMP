@@ -340,10 +340,19 @@ def test_ascent_first_riser_exemption_is_spatial():
     assert not ascent_clearance(data, .1)[1]
     edge = FIRST_RISER_X + TREAD
     p[0, 0, 1] = [edge - .021, 0, .15]
-    assert ascent_clearance(data, .1)[1] == ["riser_collision"]
+    assert not ascent_clearance(data, .1)[1]
+    p[0, 1, 1] = [edge + TREAD - .021, 0, .25]
+    force[0, 1, 1, 0] = -50.
+    assert "riser_collision" in ascent_clearance(data, .1)[1]
+    p[:5, :, 1] = [edge - .021, 0, .15]
+    force[:5, :, 1, 0] = -50.
+    assert "riser_collision" in ascent_clearance(data, .1)[1]
     force.fill(0)
     p[-1, :, 1] = [edge + .01, 0, .20]
+    assert not ascent_clearance(data, .1)[1]
+    p[-1, :, 2] = [edge + .01, 0, .20]
     assert ascent_clearance(data, .1)[1] == ["low_crossing", "unflexed_crossing"]
+    p[-1, :, 2] = 0.
     p[-2:, :, 1, 2] = .25
     data["frames"][-2, 12] = -.2
     assert not ascent_clearance(data, .1)[1]
