@@ -1,0 +1,163 @@
+"""Validate experiment identity and keep reproducible run records.
+
+--- [教学导读] ---
+机型来自明确选择的任务与资产。策略张量维度相同也不能说明关节顺序相同。
+命令行、启动前配置、实际运行时配置分别保存，续训有独立目录。
+"""
+
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import shlex
+import socket
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+from contextlib import contextmanager
+from datetime import datetime, timezone
+
+from graduation.legacy import class_to_dict, load_config
+from graduation.paths import HIM, ROOT
+
+
+def write_json(path, data):
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2, default=str, sort_keys=True) + "\n")
+    tmp.replace(path)
+
+
+def digest(file):
+    h = hashlib.sha256()
+    with Path(file).open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def verify_checkpoint(state, robot, joints, args):
+    """Require positive evidence of checkpoint compatibility before simulation.
+
+    --- [教学导读] ---
+    旧权重若缺本体或关节序列，只保留用于档案查询，不能用文件名推断兼容性。
+    """
+    for key, expected in (("robot", robot), ("joint_names", joints), ("method", args.method)):
+        if state.get(key) != expected:
+            raise ValueError(f"Checkpoint {key} missing or inconsistent with {expected}")
+    if state.get("task", args.task) != args.task:
+        raise ValueError("Checkpoint task mismatch")
+    if not args.eval and bool(state.get("amp")) != args.amp:
+        raise ValueError("Checkpoint AMP mode mismatch")
+    if args.amp and state.get("amp_motion_set", args.amp_motion_set) != args.amp_motion_set:
+        raise ValueError("Checkpoint motion library mismatch")
+    if args.method == "fully-snn" and not args.eval:
+        permitted = {"adaptation", "policy"} if args.rma_phase == "adaptation" else {args.rma_phase}
+        if state.get("rma_phase") not in permitted:
+            raise ValueError("Invalid FullySNN phase transition")
+
+
+def inspect_task(args, robot):
+    """Check task, physical links, motion library and optional resume point.
+
+    --- [教学导读] ---
+    触地复位依赖碰撞体，检查名称存在仍可能漏掉空壳连杆。这里在启动前读原始
+    URDF，运行时再与仿真器实际采用的关节顺序核对。
+    """
+    if not args.task or f"_{robot}_" not in args.task:
+        raise ValueError("Explicit task and matching robot required")
+    cfg, train = load_config(args.task, args.num_envs)
+    if cfg.asset.name != robot or args.amp_motions or args.warmstart_teacher:
+        raise ValueError("Unverified robot, motion override or teacher")
+    if args.amp and (args.amp_motion_set != train["amp"]["motion_set"]
+                     or not args.amp_motion_set.startswith(robot + "_")):
+        raise ValueError("AMP library does not match the task")
+    asset = Path(cfg.asset.file.replace("{LEGGED_GYM_ROOT_DIR}", str(HIM / "legged_gym")))
+    xml = ET.parse(asset).getroot()
+    if xml.get("name") not in (robot, robot + "_description"):
+        raise ValueError(f"Unexpected URDF robot in {asset}")
+    joints = [j.get("name") for j in xml.findall("joint") if j.get("type") != "fixed"]
+    if len(joints) != cfg.env.num_actions or set(joints) != set(cfg.init_state.default_joint_angles):
+        raise ValueError("Joint names do not match the task")
+    contacts = cfg.asset.terminate_after_contacts_on
+    for link in contacts:
+        if xml.find(f"link[@name='{link}']/collision/geometry") is None and not args.eval:
+            raise ValueError(f"{robot} termination link {link} has no collision geometry. Historical evaluation only.")
+    info = dict(robot=robot, task=args.task, method=args.method, seed=args.seed, asset=str(asset),
+                asset_sha256=digest(asset), joints=joints, termination_contacts=contacts,
+                amp=args.amp, motion_set=args.amp_motion_set if args.amp else None,
+                iterations=args.iterations, num_envs=args.num_envs, steps=args.steps,
+                mode="eval" if args.eval else "resume" if args.checkpoint else "fresh",
+                phase=args.rma_phase if args.method == "fully-snn" else None)
+    if args.checkpoint:
+        import torch
+
+        state = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
+        verify_checkpoint(state, robot, joints, args)
+        info.update(checkpoint=str(args.checkpoint.resolve()), checkpoint_sha256=digest(args.checkpoint),
+                    initial_iteration=state.get("iteration"), source_amp=bool(state.get("amp")))
+    return info, cfg, train
+
+
+def snapshot(args, cfg, train, stage):
+    """Persist defaults separately from actual runtime overrides.
+
+    --- [教学导读] ---
+    记录应用命令行和检查点覆盖后的参数，避免用当前源码替代历史实验设置。
+    """
+    write_json(args.out / "config_resolved.json", dict(
+        stage=stage, environment=class_to_dict(cfg), training_defaults=train, arguments=vars(args)))
+
+
+def timestamp():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def check_existing(folder, info, repeat):
+    for path in folder.glob("*/manifest.json"):
+        entry = json.loads(path.read_text())
+        if entry.get("status") == "running":
+            raise ValueError(f"Run marked active, inspect {path}")
+        if (not repeat and entry.get("status") == "completed" and
+                all(entry.get(key) == info.get(key) for key in ("mode", "checkpoint_sha256", "phase"))):
+            raise ValueError(f"Duplicate experiment, see {path}. Use --repeat for a new run.")
+
+
+@contextmanager
+def record_run(args, info, cfg, train, repeat=False):
+    """Reserve one local run per seed and expose interrupted runs for review.
+
+    --- [教学导读] ---
+    同一方法和种子下互斥启动；重复实验也要新建目录，绝不覆盖已有检查点。
+    """
+    out = args.out
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with (out.parent / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        check_existing(out.parent, info, repeat)
+        out.mkdir()
+        for sub in ("checkpoints", "logs", "evaluation", "plots", "exports"):
+            (out / sub).mkdir()
+        revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT,
+                                  text=True, capture_output=True).stdout.strip() or "unknown"
+        info.update(git_commit=revision, hostname=socket.gethostname(), pid=os.getpid(),
+                    started=timestamp(), status="running", run_id=out.name)
+        write_json(out / "manifest.json", info)
+        try:
+            (out / "command.txt").write_text(shlex.join([sys.executable, *sys.argv]) + "\n")
+            (out / "git_commit.txt").write_text(revision + "\n")
+            (out / "environment.txt").write_text(
+                f"{platform.platform()}\n{sys.executable}\n{sys.version}\n"
+                f"CUDA_VISIBLE_DEVICES={os.getenv('CUDA_VISIBLE_DEVICES', 'unset')}\n")
+            snapshot(args, cfg, train, "preflight")
+            yield
+            if not (out / "validation.json").is_file():
+                raise RuntimeError("Missing final validation report")
+            info["status"] = "completed"
+        except BaseException as error:
+            info.update(status="failed", error=str(error))
+            raise
+        finally:
+            info.update(ended=timestamp())
+            write_json(out / "manifest.json", info)

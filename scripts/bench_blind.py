@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
-"""CLI entry point for Unitree A1 blind rough-terrain training and evaluation (`s-him`, `himloco`, `fully-snn`, `ppo-mlp`).
+"""Low-level blind benchmark entry point for named tasks.
 
---- [教学导读：常用实验命令速查】 ---
-1. 快速冒烟验证（8 环境 × 2 轮，确认环境正常）：
-   `python scripts/bench_blind.py s-him --task s_him_a1_rough_cmdcur --num-envs 8 --steps 12 --iterations 2 --headless --out runs/smoke_shim`
-2. 正式 5000 轮单阶段长训（推荐直接用 `scripts/run_shim_exp.sh L1` 启动）：
-   `python scripts/bench_blind.py s-him --task s_him_a1_rough_cmdcur --num-envs 4096 --steps 100 --iterations 5000 --seed 1 --headless --out runs/L1_seed1`
+--- [教学导读] ---
+正式实验使用 train_shim.py，统一记录机型、实验、权重与输出目录。
+本脚本保留原有评测和调试接口，训练时也核验任务与本体。
 """
 import argparse
 from pathlib import Path
@@ -20,8 +18,7 @@ from graduation.paths import HIM
 from graduation.sim.launch import launch
 
 
-def parse_args(argv=None):
-    from isaaclab.app import AppLauncher
+def parse_args(argv=None, *, simulator=True):
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--task", choices=[name for name in list_tasks() if name.startswith(("s_him_", "himloco_"))],
@@ -177,7 +174,20 @@ def parse_args(argv=None):
     parser.add_argument("--eval", action="store_true")
     parser.add_argument("--energy", action="store_true", help="Profile an evaluation rollout")
     parser.add_argument("--out", type=Path, required=True)
-    AppLauncher.add_app_launcher_args(parser)
+    if simulator:
+        from isaaclab.app import AppLauncher
+
+        # AppLauncher probes sys.argv before adding its own options.
+        original = sys.argv
+        try:
+            if argv is not None:
+                sys.argv = [original[0], *argv]
+            AppLauncher.add_app_launcher_args(parser)
+        finally:
+            sys.argv = original
+    else:
+        parser.add_argument("--headless", action="store_true")
+        parser.add_argument("--device")
     parser.add_argument("method", nargs="?", choices=("himloco", "ppo-mlp", "fully-snn", "s-him"))
     args, smoke, default_max_x = configure_blind_cli(parser, argv)
     # [教学] 显式调整辅助学习率时，避免续训载入的 Adam 参数组悄悄覆盖新值。
@@ -297,12 +307,26 @@ def parse_args(argv=None):
     return args
 
 
-def main():
+def execute(args):
     sys.path[:0] = [str(HIM / "isaaclab_migration"), str(HIM / "rsl_rl")]
     from isaaclab.app import AppLauncher
 
-    args = parse_args()
     launch(AppLauncher, args, run)
+
+
+def main():
+    args = parse_args()
+    if not args.eval:
+        from graduation.experiments.shim_runs import inspect_task
+        from graduation.paths import ROOT
+
+        if not args.task:
+            raise ValueError("Training requires an explicit --task. Use train_shim.py.")
+        if args.out.resolve().is_relative_to((ROOT / "runs/s_him").resolve()):
+            raise ValueError("Managed directories require train_shim.py")
+        robot = next(name for name in ("go2", "a1") if f"_{name}_" in args.task)
+        print(inspect_task(args, robot)[0], flush=True)
+    execute(args)
 
 
 if __name__ == "__main__":

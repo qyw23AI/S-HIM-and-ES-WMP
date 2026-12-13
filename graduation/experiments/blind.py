@@ -147,6 +147,10 @@ def run(args):
     torch.manual_seed(args.seed)
     env, adapter, defaults = make_blind_env(args)
     try:
+        managed = getattr(args, "managed", False)
+        if managed and (list(env.core.dof_names) != args.expected_joints or
+                        f"_{env.core.cfg.asset.name}_" not in args.task):
+            raise ValueError("Simulation robot or joint order differs from preflight")
         obs, critic_obs = adapter.reset()
         model_config_keys = ("normalization", "history", "estimator_width", "estimator_layers", "actor_widths",
                              "population", "ticks", "en_pop_dim", "estimator", "grsn_threshold", "grsn_bias",
@@ -176,6 +180,8 @@ def run(args):
 
         if checkpoint and args.method == "s-him":
             for key, val in checkpoint.get("model_config", {}).items():
+                if managed and key not in model_config_keys:
+                    raise ValueError(f"Unexpected model configuration field: {key}")
                 setattr(args, key, val)
         args.grsn_threshold = 1.0 if args.grsn_threshold is None else args.grsn_threshold
         width = adapter.num_one_step_obs
@@ -429,6 +435,13 @@ def run(args):
                 meter = SynapticMeter(model.actor)
         results = []
         args.out.mkdir(parents=True, exist_ok=True)
+        if managed:
+            from graduation.experiments.shim_runs import snapshot
+
+            snapshot(args, env.core.cfg, defaults, "runtime")
+        weights = args.out / "checkpoints" if managed else args.out
+        exports = args.out / "exports" if managed else args.out
+
         def save_checkpoint(path, iteration):
             temp = path.with_suffix(".tmp")
             if himloco:
@@ -441,6 +454,9 @@ def run(args):
                             "iteration": iteration,
                             "model_config": {key: getattr(args, key) for key in model_config_keys} if shim else {}}
             state["robot"] = env.core.cfg.asset.name
+            if managed:
+                state.update(task=args.task, amp_motion_set=args.amp_motion_set if amp_enabled else None,
+                             run_id=args.out.name)
             if rma:
                 state["rma_phase"] = args.rma_phase
             if shim:
@@ -852,19 +868,22 @@ def run(args):
                                   terrain_level=float(env.core.terrain_levels.float().mean()) if args.terrain != "flat" else None)
             if shim and due and (args.grsn_diagnostics or args.grsn_threshold != 1.0 or args.grsn_bias is not None):
                 statistics["grsn_layers"] = model.estimator_diagnostics(flatten(histories)[:1024])
+            if managed:
+                with (args.out / "logs/metrics.jsonl").open("a") as stream:
+                    stream.write(json.dumps(statistics) + "\n")
             results.append(statistics)
             print(statistics, flush=True)
             if not args.eval and args.checkpoint_interval and statistics["iteration"] % args.checkpoint_interval == 0:
-                save_checkpoint(args.out / f'model_{statistics["iteration"]:06d}.pt', statistics["iteration"])
+                save_checkpoint(weights / f'model_{statistics["iteration"]:06d}.pt', statistics["iteration"])
         if not args.eval:
-            save_checkpoint(args.out / "model.pt", completed + args.iterations)
+            save_checkpoint(weights / "model.pt", completed + args.iterations)
         with torch.no_grad():
             if shim:
                 from graduation.methods.s_him.export import check_and_export
 
                 if getattr(args, "snn_fusion", "off") != "off":
                     configure_fusion(model, "off")
-                statistics.update(check_and_export(model, obs, None if args.eval else args.out / "policy.pt"))
+                statistics.update(check_and_export(model, obs, None if args.eval else exports / "policy.pt"))
             final_action = mean(obs)
             if not torch.isfinite(final_action).all():
                 raise RuntimeError("Nonfinite deployment action")
