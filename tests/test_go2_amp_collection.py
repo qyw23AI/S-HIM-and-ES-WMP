@@ -1,0 +1,92 @@
+import json
+
+import numpy as np
+
+from graduation.experiments.go2_amp_quality import (
+    DEFAULT_THRESHOLDS, check_motion, consecutive_support, full_cycles, shortlist, supported_levels, write_candidate,
+)
+from graduation.experiments.go2_amp_references import DT, EDGE, MOTIONS, TREAD, write_json
+from graduation.rl.amp import AmpMotionDataset
+from scripts.go2_amp_queue import Queue
+
+
+def flat_rollout():
+    samples = 101
+    frame = np.arange(samples)
+    frames = np.zeros((samples, 49), dtype=np.float32)
+    frames[:, 0] = MOTIONS[0].vx * DT * frame
+    frames[:, 2] = .3
+    frames[:, 6] = 1.
+    frames[:, 7:19] = .15 * np.sin(2 * np.pi * frame[:, None] / 25)
+    frames[:, 31] = MOTIONS[0].vx
+    support = np.zeros((samples, 4, 4))
+    support[(frame + 5) % 25 < 12] = 20.
+    return dict(frames=frames, reference=np.concatenate((frames[:, :3], frames[:, 7:19]), axis=1),
+                substep=np.zeros((samples, 4, 5)), support=support, slip=np.full((samples, 4, 4), .04),
+                saturated=np.zeros((samples, 4, 12), dtype=bool), terminated=np.zeros(samples, dtype=bool),
+                reset=np.zeros(samples, dtype=bool), assist=np.zeros(samples, dtype=bool))
+
+
+def test_motion_gate_and_wmp30_readback(tmp_path):
+    data = flat_rollout()
+    assert check_motion(MOTIONS[0], data, DEFAULT_THRESHOLDS)["passed"]
+    cropped, signature = full_cycles(data)
+    assert signature.shape == (32, 12)
+    assert check_motion(MOTIONS[0], cropped, DEFAULT_THRESHOLDS)["passed"]
+    path = tmp_path / "F01.txt"
+    frames = cropped["frames"]
+    write_json(path, {"FrameDuration": DT, "MotionWeight": 1., "Frames": frames.tolist()})
+    dataset = AmpMotionDataset([path], obs_mode="wmp30", preload_transitions=0, leg_order="fl_fr_rl_rr")
+    np.testing.assert_array_equal(dataset.trajectories[0].numpy(), np.c_[frames[:, 7:19], frames[:, 31:49]])
+    data["reset"][50] = True
+    data["saturated"][20:30, :, 0] = True
+    rejects = check_motion(MOTIONS[0], data, DEFAULT_THRESHOLDS)["failures"]
+    assert "termination_reset_or_assistance" in rejects
+    assert "saturation_run_s" in rejects
+
+
+def test_stairs_require_measured_ordered_support_in_both_directions():
+    levels = np.repeat(np.arange(4), 3)
+    for riser in (.06, -.06):
+        positions = np.zeros((12, 4, 3))
+        positions[..., 0] = EDGE + (levels[:, None] + .5) * TREAD
+        positions[..., 2] = levels[:, None] * riser + .022
+        support = np.ones((12, 4), dtype=bool)
+        measured, matched = supported_levels(positions, support, riser)
+        assert consecutive_support(measured, matched) == 4
+        assert consecutive_support(measured[::-1], matched[::-1]) == 1
+        positions[3:6, 0, 2] += .08
+        measured, matched = supported_levels(positions, support, riser)
+        assert consecutive_support(measured, matched) == 2
+
+
+def test_shortlist_dedup_ranking_and_maximum(tmp_path):
+    data = flat_rollout()
+    entries = []
+    for order, offset in enumerate((.1, .2, .3, .4, .101)):
+        signature = np.full((32, 12), offset)
+        metrics = {"ranking": [5 - order]}
+        identity = write_candidate(tmp_path, data, signature, metrics, {"motion": "F01", "seed": order})
+        entries.append({"id": identity, "metrics": metrics})
+    retained = shortlist(tmp_path, entries, .035)
+    assert retained == [entries[4], entries[3], entries[2]]
+    assert len(list(tmp_path.glob("*.npz"))) == 3
+    assert shortlist(tmp_path, [], .035) == retained
+
+
+def test_flat_barrier_and_exclusive_claim():
+    import threading
+
+    queue = object.__new__(Queue)
+    queue.lock = threading.Lock()
+    queue.active = set()
+    queue.state = {"pending": ["F06", "U01", "D01"], "paused": None, "actions": {
+        m.id: {"status": "skipped" if m.id != "F06" else "pending"} for m in MOTIONS}}
+    assert queue.claim() == "F06"
+    assert queue.claim() is None
+    queue.state["actions"]["F06"]["status"] = "auto_pass"
+    assert queue.claim() == "stairs-pilot"
+    assert queue.claim() is None
+    queue.state["stair_pilot"] = {"passed": True}
+    assert queue.claim() == "U01"
+    assert queue.claim() == "D01"

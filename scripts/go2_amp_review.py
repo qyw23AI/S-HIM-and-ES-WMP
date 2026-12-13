@@ -1,0 +1,302 @@
+"""Replay, explicitly approve and publish measured Go2 AMP trajectories.
+
+--- [教学导读] ---
+MuJoCo 只回放 PhysX 记录的真实位置供人工目检。每个动作由验收者给出候选哈希；
+只有 11 项齐全、wmp30 loader 回读和全部最优模型复核后才发布清单。
+"""
+
+import argparse
+import fcntl
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import time
+
+import numpy as np
+
+from graduation.experiments.go2_amp_dynamics import (
+    FIRST_TREAD, FLIGHT_WIDTH, LAST_TREAD, TASK, configure_imports, exact_kinematics,
+)
+from graduation.experiments.go2_amp_references import DT, EDGE, JOINTS, MOTIONS, TREAD, digest, write_json
+
+
+GROUP_MASS = {"flat": .7, "upstairs": .2, "downstairs": .1}
+
+
+def read(path):
+    return json.loads(path.read_text())
+
+
+def candidate_paths(root, motion):
+    folder = root / "actions" / motion.id / "filtered"
+    return folder, read(folder / "index.json")["candidates"]
+
+
+def get_candidate(root, motion, identity):
+    folder, candidates = candidate_paths(root, motion)
+    matches = [entry for entry in candidates if entry["id"].startswith(identity)]
+    if len(matches) != 1:
+        raise ValueError(f"Provide one unambiguous candidate ID for {motion.id}")
+    entry = matches[0]
+    location = folder / f"{entry['id']}.npz"
+    if digest(location) != entry["id"]:
+        raise ValueError("Candidate content no longer matches its receipt")
+    with np.load(location, allow_pickle=False) as data:
+        frames = data["frames"]
+        record = json.loads(data["record"].item())
+    if (frames.ndim != 2 or frames.shape[1] != 49 or len(frames) < 2 or not np.isfinite(frames).all()
+            or not np.allclose(np.linalg.norm(frames[:, 3:7], axis=1), 1, atol=1e-5)
+            or record["motion"] != motion.id or not record["metrics"]["passed"]):
+        raise ValueError("Invalid measured candidate or provenance")
+    return frames, entry
+
+
+def scene(motion):
+    """Build the matching Go2 and terrain for pose replay."""
+    import mujoco
+    from graduation.legacy import load_config
+    from graduation.sim.himloco import prepare_blind_asset
+
+    legacy, _ = load_config(TASK)
+    prepare_blind_asset(legacy)
+    with tempfile.TemporaryDirectory() as tmp:
+        kinematics = Path(tmp) / "go2.xml"
+        exact_kinematics(legacy.asset.file, kinematics)
+        spec = mujoco.MjSpec.from_file(str(kinematics))
+    if motion.riser:
+        bottom = min(motion.riser * FIRST_TREAD, motion.riser * LAST_TREAD) - .25
+        for index in range(FIRST_TREAD, LAST_TREAD + 1):
+            top = motion.riser * index
+            spec.worldbody.add_geom(name=f"tread_{index - FIRST_TREAD}", type=mujoco.mjtGeom.mjGEOM_BOX,
+                pos=[EDGE + (index + .5) * TREAD, 0., (top + bottom) / 2.],
+                size=[TREAD / 2., FLIGHT_WIDTH / 2., (top - bottom) / 2.],
+                rgba=[.31, .38, .44, 1.] if index % 2 else [.42, .49, .54, 1.])
+    else:
+        spec.worldbody.add_geom(name="floor", type=mujoco.mjtGeom.mjGEOM_PLANE,
+                               size=[10., 10., .1], rgba=[.27, .34, .39, 1.])
+    spec.worldbody.add_light(pos=[0., -2., 4.], dir=[0., .3, -1.])
+    for geom in spec.geoms:
+        body = geom.parent.name
+        if body != "world":
+            geom.rgba = [.91, .42, .18, 1.] if "calf" in body else [.72, .77, .80, 1.]
+    return spec.compile()
+
+
+def replay(motion, frames, *, output=None, interactive=False):
+    """Check every pose in MuJoCo and optionally show or encode the recorded clip."""
+    import mujoco
+
+    model = scene(motion)
+    data = mujoco.MjData(model)
+    addresses = [model.jnt_qposadr[model.joint(name).id] for name in JOINTS]
+
+    def pose(row):
+        data.qpos[:7] = row[[0, 1, 2, 6, 3, 4, 5]]
+        data.qpos[addresses] = row[7:19]
+        mujoco.mj_forward(model, data)
+        if not np.isfinite(data.xpos).all():
+            raise ValueError("MuJoCo produced a nonfinite body pose")
+
+    for row in frames:
+        pose(row)
+    if output:
+        width, height = 640, 480
+        staging = output.with_suffix(".tmp.mp4")
+        ffmpeg = shutil.which("ffmpeg")
+        if ffmpeg is None:
+            from imageio_ffmpeg import get_ffmpeg_exe
+            ffmpeg = get_ffmpeg_exe()
+        command = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pixel_format", "rgb24",
+                   "-video_size", f"{width}x{height}", "-framerate", "50", "-i", "-", "-c:v", "libx264",
+                   "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(staging)]
+        with mujoco.Renderer(model, height=height, width=width) as renderer, subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
+            camera = mujoco.MjvCamera()
+            camera.azimuth, camera.elevation, camera.distance = 135, -18, 1.8
+            for row in frames:
+                pose(row)
+                camera.lookat[:] = row[:3]
+                renderer.update_scene(data, camera=camera)
+                encoder.stdin.write(renderer.render().tobytes())
+            encoder.stdin.close()
+            if encoder.wait():
+                raise RuntimeError("MuJoCo preview encoder failed")
+        staging.replace(output)
+    if interactive:
+        from mujoco import viewer
+
+        with viewer.launch_passive(model, data) as display:
+            display.cam.azimuth, display.cam.elevation, display.cam.distance = 135, -18, 1.8
+            while display.is_running():
+                for row in frames:
+                    if not display.is_running():
+                        break
+                    start = time.monotonic()
+                    with display.lock():
+                        pose(row)
+                        display.cam.lookat[:] = row[:3]
+                    display.sync()
+                    time.sleep(max(0, DT - (time.monotonic() - start)))
+
+
+def verify_model(root, motion, path, expected):
+    """Load the selected best model with the upstream network and execute one finite inference."""
+    import torch
+
+    configure_imports(root / "trackerlab")
+    from trackerLab.algorithms.supermimic.networks import Policy
+    from trackerLab.tracker_env.mdp.supermimic import observation_dim
+
+    if digest(path) != expected:
+        raise ValueError(f"Best checkpoint hash differs for {motion.id}")
+    checkpoint = torch.load(path, map_location="cpu", weights_only=False)
+    settings = checkpoint["args"]
+    reference = digest(root / "raw" / f"{motion.id}.csv")
+    if (settings["task"] != "go2" or settings["reference_sha256"] != reference or
+            settings["dynamics_sha256"] != digest(root / "parity/comparison.json")):
+        raise ValueError(f"Best checkpoint belongs to a different action or simulator for {motion.id}")
+    hist, goals = settings["hist"], settings["goal_frames"]
+    obs = observation_dim(settings["obs_mode"], len(JOINTS))
+    goal_width = (15 + 2 * len(JOINTS)) * goals
+    policy = Policy(obs, goal_width, hist=hist, num_joints=len(JOINTS), action_limit=settings["action_limit"])
+    policy.load_state_dict(checkpoint["pi"])
+    with torch.inference_mode():
+        action = policy.eval()(torch.zeros(1, hist, obs), torch.zeros(1, goal_width))
+    if action.shape != (1, len(JOINTS)) or not torch.isfinite(action).all():
+        raise ValueError(f"Best checkpoint failed test inference for {motion.id}")
+
+
+def approve(root, motion, identity, reviewer):
+    """Record an explicit selection, verified model and readable AMP file before cleaning alternatives."""
+    from graduation.rl.amp import AmpMotionDataset
+
+    current = read(root / "queue.json")["actions"][motion.id]
+    if current["status"] != "auto_pass":
+        raise ValueError("This action has not passed automated screening")
+    frames, entry = get_candidate(root, motion, identity)
+    best = current["best"]["checkpoint_sha256"]
+    directory = root / "actions" / motion.id
+    model = directory / "best.pt"
+    verify_model(root, motion, model, best)
+    replay(motion, frames)
+    selected = root / "selected" / motion.group
+    selected.mkdir(parents=True, exist_ok=True)
+    target = selected / f"{motion.id}.txt"
+    selection = selected / f"{motion.id}.json"
+    if selection.exists() and read(selection)["candidate_sha256"] != entry["id"]:
+        raise ValueError("There is already an explicit approval for this action")
+    members = sum(m.group == motion.group for m in MOTIONS)
+    write_json(target, {"FrameDuration": DT, "MotionWeight": GROUP_MASS[motion.group] / members,
+                        "LoopMode": "Clamp", "Frames": frames.tolist()})
+    dataset = AmpMotionDataset([str(target)], obs_mode="wmp30", leg_order="fl_fr_rl_rr", preload_transitions=0)
+    expected = np.concatenate((frames[:, 7:19], frames[:, 31:49]), axis=1)
+    if not np.array_equal(dataset.trajectories[0].numpy(), expected):
+        raise ValueError("AMP reader changed the measured wmp30 channels")
+    write_json(selection, {"action": motion.id, "reviewer": reviewer, "candidate_sha256": entry["id"],
+        "amp_sha256": digest(target), "best_sha256": best, "candidate_source": entry})
+    folder, _ = candidate_paths(root, motion)
+    write_json(folder / "index.json", {"candidates": [entry], "selected": entry["id"]})
+    for candidate in folder.glob("*.npz"):
+        if candidate.stem != entry["id"]:
+            candidate.unlink()
+    for temporary in directory.glob("train-*/training/*.pt"):
+        if temporary.name == "last.pt" or temporary.name.startswith("ckpt_"):
+            temporary.unlink()
+
+
+def publish(root):
+    """Verify eleven approvals and write reproducible flat, stair and mixed loader manifests."""
+    from graduation.rl.amp import AmpMotionDataset
+
+    final = root / "presets"
+    if final.exists():
+        raise FileExistsError(final)
+    selections = []
+    for motion in MOTIONS:
+        file = root / "selected" / motion.group / f"{motion.id}.txt"
+        record = read(file.with_suffix(".json"))
+        model = root / "actions" / motion.id / "best.pt"
+        if digest(file) != record["amp_sha256"]:
+            raise ValueError(f"Selection changed for {motion.id}")
+        verify_model(root, motion, model, record["best_sha256"])
+        selections.append({**record, "group": motion.group, "amp": str(file.relative_to(root)),
+                           "model": str(model.relative_to(root))})
+    stage = Path(tempfile.mkdtemp(prefix=".presets-", dir=root))
+    for name, groups in (("flat", {"flat"}), ("stairs", {"upstairs", "downstairs"}), ("mixed", set(GROUP_MASS))):
+        records = [r for r in selections if r["group"] in groups]
+        paths = [str(root / r["amp"]) for r in records]
+        loader = AmpMotionDataset(paths, obs_mode="wmp30", leg_order="fl_fr_rl_rr", preload_transitions=0)
+        masses = {group: sum(weight for weight, r in zip(loader.weights, records) if r["group"] == group) for group in groups}
+        for group in groups:
+            if not np.isclose(masses[group], GROUP_MASS[group] / sum(GROUP_MASS[g] for g in groups)):
+                raise RuntimeError(f"Unexpected sampling probabilities in {name}")
+        write_json(stage / f"{name}.json", {"format": "wmp30", "leg_order": "fl_fr_rl_rr", "dt": DT,
+            "group_probability": masses, "clips": [{**r, "probability": float(w)} for r, w in zip(records, loader.weights)]})
+    stage.rename(final)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("root", type=lambda value: Path(value).resolve())
+    parser.add_argument("command", choices=("list", "view", "render", "render-ready", "approve", "publish"))
+    parser.add_argument("--motion", choices=tuple(m.id for m in MOTIONS))
+    parser.add_argument("--candidate")
+    parser.add_argument("--reviewer")
+    args = parser.parse_args()
+    root = args.root
+    if args.command == "list":
+        states = read(root / "queue.json")["actions"]
+        for key, state in states.items():
+            path = root / "actions" / key / "filtered" / "index.json"
+            print(json.dumps({"action": key, "status": state["status"], "reason": state.get("reason"),
+                              "candidates": read(path)["candidates"] if path.exists() else []}))
+        return
+    if args.command == "render-ready":
+        states = read(root / "queue.json")["actions"]
+        report = {"candidates": [], "missing": {}}
+        preview = root / "preview"
+        preview.mkdir(exist_ok=True)
+        for motion in MOTIONS:
+            state = states[motion.id]
+            if state["status"] != "auto_pass":
+                report["missing"][motion.id] = {"status": state["status"], "reason": state.get("reason")}
+                continue
+            folder = preview / motion.id
+            folder.mkdir(exist_ok=True)
+            _, entries = candidate_paths(root, motion)
+            for entry in entries:
+                frames, item = get_candidate(root, motion, entry["id"])
+                output = folder / f"{item['id']}.mp4"
+                if not output.exists():
+                    replay(motion, frames, output=output)
+                report["candidates"].append({**item, "preview": str(output.relative_to(root)),
+                                             "preview_sha256": digest(output)})
+        write_json(preview / "index.json", report)
+        return
+    if args.command == "publish":
+        with (root / "queue.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            publish(root)
+        return
+    if not args.motion or not args.candidate:
+        parser.error("Specify --motion and the explicit --candidate ID")
+    motion = next(m for m in MOTIONS if m.id == args.motion)
+    if args.command == "approve":
+        if not args.reviewer or not args.reviewer.strip():
+            parser.error("Approval requires --reviewer after manual MuJoCo replay")
+        with (root / "queue.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            approve(root, motion, args.candidate, args.reviewer)
+        return
+    frames, entry = get_candidate(root, motion, args.candidate)
+    preview = root / "preview" / motion.id
+    preview.mkdir(parents=True, exist_ok=True)
+    destination = preview / f"{entry['id']}.mp4"
+    replay(motion, frames, output=destination if args.command == "render" else None,
+           interactive=args.command == "view")
+    print(destination if args.command == "render" else entry["id"])
+
+
+if __name__ == "__main__":
+    main()

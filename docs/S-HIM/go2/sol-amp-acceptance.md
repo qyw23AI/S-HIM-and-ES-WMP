@@ -1,0 +1,26 @@
+# Go2 AMP 采集验收
+
+本实验用 TrackerLab SuperMimic 逐动作训练和采集。仿真以 `himloco_go2_b0_reflex_climb` 的标称 Go2 为基准。此次不启动 HIMLoco 或 S-HIM 策略训练。原始参考、历史实验和现有 AMP 预设各自保留。计划与动作编号见[采集计划](sol-amp-plan.md)。
+
+## 运行入口和证据
+
+本次服务器为 `ncrc3090`，实验根目录为 `/data/qyw/graduation/sol-go2-amp-20261213`。GPU 0、1 各自绑定一个 UUID，训练进程内设备均为 `cuda:0`。
+
+| 检查 | 验收方法 | 记录 |
+|---|---|---|
+| 11 份单动作参考 | 检查速度、正反向、横移方向、台阶高度、50 Hz 与各文件 SHA-256 | `raw/references.json`。U03 是根据 6 cm 与 10 cm 的世界系落脚点重建的独立 14 cm 参考，机身降低 2.5 cm 供后腿伸展 |
+| 实际动态参数 | 按关节和刚体名称核对质量、惯量、质心、碰撞体、限位、力矩、控制周期和材料。PhysX 惯量读回允许浮点舍入 | `parity/him.json`、`parity/tracker.json`、`parity/comparison.json` |
+| 同动作短序列 | 比较 160 个物理步。实测目标角差 0，关节角最大差 4.71 × 10⁻⁶ rad，力矩最大差 0.00258 N·m，足触地标志无差异 | `parity/comparison.json` |
+| 隔离与复现 | 检查两个进程的 GPU UUID、训练场景各 4096 环境、代码和运行环境版本 | `capability.json`、`project-revision.txt`、`project-sources.sha256`、`trackerlab-sources.sha256`、`pilot-*` |
+| 断点恢复 | 比较恢复前后的迭代和优化器状态。SuperMimic 恢复权重与优化器，重新填充回放缓冲区 | `pilot-*/*/training/run_summary.json` 和正式任务各段 `training/args.json` |
+| 仿真扰动 | 固定控制频率、增益、执行器与限位。训练仅设置机器人形状摩擦 0.90–1.10，地面系数为 1，由 average 合成到约 0.95–1.05。标称评测摩擦为 1，关闭随机化、扰动和辅助力 | `thresholds.json`、`simulator_contract.json` 和评测记录 |
+| 双路顺序 | 每路仅领取一个动作。六项平地均自动通过或达到重试上限后，先探测 U01、D01、U03，再解锁楼梯五项 | `queue.json` 中的动作状态、尝试记录和 `stair_pilot` |
+| 自动收敛 | 平地从 1000 轮、楼梯从 2000 轮开始，每 250 轮按独立起点评测。至少 75% 回合通过各项物理门槛并连续通过 3 次才转采集 | `actions/<动作>/evaluate-*/evaluation.json` |
+| 补采和补训 | 初始预算平地 5000 轮、楼梯 10000 轮。每动作最多 3 次补采和 2 次补训。到上限后保留最优断点和已有合格候选，标记跳过并继续排队。公共动力学或 GPU 资源异常暂停队列 | `queue.json` 的 `history`、`reason` 和 `paused` |
+| 候选物理筛选 | 检查跨重置、摔倒、辅助力、碰撞、关节硬限位及持续饱和。核对方向、速度和连续跨阶。以滑移、冲击、异常摆动、关节平顺性、参考误差和单位距离能耗排名，按完整步态周期去重 | 50 Hz 姿态与 200 Hz 物理证据、`collect-*/evaluation.json` 和 `filtered/index.json` |
+| 人工 MuJoCo 验收 | 每项最多保留 3 个合格候选。看片后以动作编号及候选哈希确认 1 项。验收时复核候选与独立评测最优 `best.pt` 的来源。两者的权重哈希可能不同 | `preview/`、`selected/<组>/<动作>.json` |
+| 数据与模型发布 | 逐段通过有限值、50 Hz 与 wmp30 回读检查，逐模型完成严格加载和一次有限值推理。清单分别引用 6、5、11 段，混合库平地、上楼、下楼权重质量为 0.7、0.2、0.1 | `selected/`、`actions/<动作>/best.pt`、`presets/{flat,stairs,mixed}.json` |
+
+`wmp30` 使用 FL、FR、RL、RR 足序，每足依次为髋、大腿、小腿。30 个通道依次为 12 个关节角、3 个机身坐标系质心线速度、3 个机身坐标系角速度、12 个关节速度。为 MuJoCo 回放另存根位置、根四元数和足端位置，AMP loader 从同一份文件读取上述 30 个通道。
+
+短训试跑验证测量链路、失败理由和 GPU 容量。筛选阈值使用计划的初始工程值并写入冻结记录，学习到的步态质量仍需收敛评测和人工确认。正式混合库须等 11 项均获人工确认，之后再刷新 AMP 索引。

@@ -1,0 +1,95 @@
+"""Validate restart, closed-loop measurement and single/dual 4096-environment capacity.
+
+--- [教学导读] ---
+用少量迭代先验证基础设施。未收敛的试跑数据只用来检查物理记录与拒收逻辑。
+"""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import fcntl
+from pathlib import Path
+
+from go2_amp_queue import backend, load, run_command
+
+from graduation.experiments.go2_amp_quality import DEFAULT_THRESHOLDS
+from graduation.experiments.go2_amp_references import digest, write_json
+
+
+def test_run(root, output, gpu, action, lease, *, count, iterations, resume=None, compile_model=False):
+    folder = output / f"{action}-{iterations}-{count}-{gpu[4:12]}"
+    folder.mkdir()
+    training = folder / "training"
+    extra = ["--resume", resume] if resume else []
+    command = backend(root, action, "train", folder, training, *extra, "--num-envs", count,
+        "--iterations", iterations, "--wm-only-iters", 1, "--checkpoint-every", 1, "--seed", 20261213,
+        "--compile" if compile_model else "--no-compile")
+    if run_command(command, root, gpu, folder / "train.log", lock_fd=lease) or not (training / "run_summary.json").is_file():
+        raise RuntimeError(f"Pilot did not complete: {folder / 'train.log'}")
+    summary = load(training / "run_summary.json")
+    if summary["completed_iterations"] != iterations or summary["start_iteration"] != (2 if resume else 0):
+        raise RuntimeError("TrackerLab checkpoint restart did not retain the expected iteration")
+    contract = load(training / "simulator_contract.json")
+    if not (.9 - 1e-6 <= min(contract["friction_interval"]) <= max(contract["friction_interval"]) <= 1.1 + 1e-6
+            and min(contract["friction_interval"]) < 1 < max(contract["friction_interval"])):
+        raise RuntimeError("Training friction does not bracket the nominal value")
+    return Path(summary["checkpoint"]), summary
+
+
+def test_collection(root, output, gpu, action, checkpoint, threshold, lease):
+    folder = output / f"{action}-nominal"
+    folder.mkdir()
+    filtered = folder / "filtered"
+    filtered.mkdir()
+    report = folder / "evaluation.json"
+    command = backend(root, action, "rollout", folder, report, "--checkpoint", checkpoint,
+                      "--threshold-file", threshold, "--seed", 928117, "--num-envs", 8, "--filtered", filtered)
+    if run_command(command, root, gpu, folder / "rollout.log", lock_fd=lease) or not report.exists():
+        raise RuntimeError(f"Nominal rollout failed: {folder / 'rollout.log'}")
+    result = load(report)
+    if len(result["trials"]) != 8 or result["checkpoint_sha256"] != digest(checkpoint):
+        raise RuntimeError("Pilot rollout did not retain independent evidence")
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("root", type=lambda value: Path(value).resolve())
+    parser.add_argument("--gpus", nargs=2, required=True)
+    parser.add_argument("--trial", type=int, required=True)
+    parser.add_argument("--compile", action=argparse.BooleanOptionalAction, default=True)
+    args = parser.parse_args()
+    root, gpus = args.root, args.gpus
+    if len(set(gpus)) != 2:
+        parser.error("Supply two different GPUs")
+    parity = root / "parity/comparison.json"
+    if not load(parity)["passed"]:
+        raise SystemExit("Physical parity has not passed")
+    with (root / "queue.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        lease = lock.fileno()
+        folder = root / f"pilot-{args.trial:02d}"
+        folder.mkdir()
+        trial_thresholds = folder / "thresholds.json"
+        write_json(trial_thresholds, {"thresholds": DEFAULT_THRESHOLDS, "stage": "pilot"})
+        start, _ = test_run(root, folder, gpus[0], "F01", lease, count=32, iterations=2)
+        resumed, resume_summary = test_run(root, folder, gpus[0], "F01", lease, count=32, iterations=4, resume=start)
+        measured = test_collection(root, folder, gpus[0], "F01", resumed, trial_thresholds, lease)
+        _, single = test_run(root, folder, gpus[0], "F01", lease, count=4096, iterations=2, compile_model=args.compile)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [executor.submit(test_run, root, folder, gpu, motion, lease, count=4096,
+                                       iterations=3, compile_model=args.compile)
+                       for gpu, motion in zip(gpus, ("F01", "F02"))]
+            parallel = [f.result()[1] for f in futures]
+        write_json(root / "thresholds.json", {"thresholds": DEFAULT_THRESHOLDS,
+            "seeded_measurement_sha256": digest(measured), "pilot_evaluation": str(measured),
+            "basis": "Physical screening limits from the protocol, exercised in a nominal pilot. "
+                     "Four iterations validate measurement and rejection; trained gait quality remains to be measured.",
+            "target_effective_friction": [.95, 1.05], "robot_material_friction": [.9, 1.1],
+            "combine_mode": "average"})
+        write_json(root / "capability.json", {"passed": True, "parallel_4096": gpus, "compile": args.compile,
+            "parity_sha256": digest(parity), "pilot_folder": str(folder), "resumed": resume_summary,
+            "single_4096": single, "dual_4096": parallel, "nominal_rollout_sha256": digest(measured)})
+
+
+if __name__ == "__main__":
+    main()
