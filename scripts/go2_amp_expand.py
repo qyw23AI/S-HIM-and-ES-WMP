@@ -17,7 +17,7 @@ import subprocess
 import sys
 import time
 
-from go2_amp_queue import backend, load, run_command
+from go2_amp_queue import backend, gpu_ready, load, run_command
 
 from graduation.experiments.go2_amp_references import digest, write_json
 
@@ -169,6 +169,24 @@ def update_stair_course(root, gpus, previous, release):
                 folder = layout / action
                 folder.mkdir()
                 result = folder / "layout.json"
+                for prior in sorted(root.glob(f"course-layout-*/{action}/layout.json")):
+                    identity = manifest["motions"][action]["csv_sha256"]
+                    if load(prior).get("reference_sha256") == identity:
+                        shutil.copyfile(prior, result)
+                        print(f"Reused matching scene-only receipt: {prior}", flush=True)
+                        return
+                deadline = time.monotonic() + 45
+                while True:
+                    try:
+                        gpu_ready(gpu)
+                        break
+                    except RuntimeError:
+                        compute = subprocess.check_output(["nvidia-smi", "-i", gpu, "--query-compute-apps=pid",
+                                                           "--format=csv,noheader,nounits"], text=True).split()
+                        # [教学] 系统进程结束和驱动清空 CUDA 上下文之间可能有短暂间隔。
+                        if time.monotonic() >= deadline or set(compute) - {str(pid) for pid in workers}:
+                            raise
+                        time.sleep(3.)
                 command = backend(root, action, "probe-course", folder, result, "--num-envs", 2)
                 if run_command(command, root, gpu, folder / "run.log", lock_fd=lease.fileno()) or not result.is_file():
                     raise RuntimeError(f"PhysX scene-only check failed: {folder}")
