@@ -147,7 +147,8 @@ B0 在 [PPO 更新](../../graduation/experiments/blind.py#L750) 复用采样时�
 
 - [x] 修复训练时错误访问 critic 的问题。保存训练阶段，拒绝用只有策略阶段的权重做部署评测。单测检查适应期仅更新适应模块，部署动作不读取特权编码器。
 - [x] Isaac Lab A1 用 64 个环境、每轮 32 步跑通策略 2 轮和适应 2 轮。载入第二阶段权重，跑通能耗计量、两种楼梯评测入口和 MuJoCo 150 步回放。短测机器人几乎没向前走，这些结果只验证程序衔接。
-- [ ] 作者原版独立复现、项目适配版完整训练、同场平地与楼梯成绩、分速度和受阻窗口的推理成本均待完成。未复现前论文表中注明“待测”，不填 0 分。
+- [x] 12 月 14 日补记。项目适配版已完成 A1 两阶段共 5000 轮训练和[原生平地、楼梯、跨仿真对照](../S-HIM/a1/fullysnn-native-20261214.md)。直接起步的 MuJoCo 平地失败与直角台阶能力分开报告。
+- [ ] 作者原版独立复现、分速度和受阻窗口的推理成本仍待完成。未复现前论文表中注明“待测”，不填 0 分。
 
 [每批数据](../../artifacts/shim-reflex-1212/estimator-runs.csv) · [三批均值与事件合计](../../artifacts/shim-reflex-1212/estimator-means.csv) · [候选命令](../../artifacts/shim-reflex-1212/estimator-plan.csv) · [原始 JSON、脚本及验证记录](../../artifacts/shim-reflex-1212/estimator-evidence.zip)
 
