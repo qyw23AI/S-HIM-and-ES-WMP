@@ -193,6 +193,7 @@ class BlindBaseCfg(BaseConfig):
             # [教学] 世界系地形相对、单边截断的摆动抬腿惩罚，默认 0 保证旧配置零影响。
             # 物理含义：正在水平移动的脚必须已经抬起 `swing_clearance_target` 米，抬起后零惩罚。
             swing_clearance = 0.0
+            diagonal_trot = 0.0
             action_rate = -0.01
             smoothness = -0.01
             feet_air_time = 0.0

@@ -6,6 +6,7 @@
 本脚本保留原有评测和调试接口，训练时也核验任务与本体。
 """
 import argparse
+import math
 from pathlib import Path
 import sys
 
@@ -27,6 +28,7 @@ def parse_args(argv=None, *, simulator=True):
     parser.add_argument("--success-distance-m", type=float, default=None,
                         help="Evaluation gate relative to the episode spawn along world +X")
     parser.add_argument("--num-envs", type=int)
+    parser.add_argument("--stage", type=int, choices=(4,), default=4, help="Native mixed-terrain training stage")
     parser.add_argument("--iterations", type=int)
     parser.add_argument("--steps", type=int, help="Rollout steps per update or evaluation length")
     parser.add_argument("--seed", type=int)
@@ -286,8 +288,8 @@ def parse_args(argv=None, *, simulator=True):
     if args.amp:
         if args.eval:
             parser.error("--amp is a training option and cannot be used with --eval")
-        if args.amp_reward_coef < 0 or not 0.0 <= args.amp_task_lerp <= 1.0:
-            parser.error("--amp-reward-coef must be >= 0 and --amp-task-lerp must be in [0, 1]")
+        if not math.isfinite(args.amp_reward_coef) or args.amp_reward_coef < 0 or not 0.0 <= args.amp_task_lerp <= 1.0:
+            parser.error("--amp-reward-coef must be finite and >= 0 and --amp-task-lerp must be in [0, 1]")
         if min(args.amp_discr_lr, args.amp_discr_updates, args.amp_batch_size, args.amp_replay_size, args.amp_preload) <= 0:
             parser.error("AMP discriminator LR, updates, batch, replay, and preload counts must be positive")
         if min(args.amp_discr_widths) < 1:

@@ -36,7 +36,10 @@ CATEGORIES = {
     "infra_smoke": "06_infra_smoke",
     "06_infra_smoke": "06_infra_smoke",
 }
-TASK_VARIANTS = ("reflex_climb", "h8", "h12", "stairs40", "swing09")
+TASK_VARIANTS = (
+    "reflex_climb", "h8", "h12", "stairs40", "swing09",
+    "upstream", "b0_diag", "b0_linz15", "b0_clear_soft", "upstream_diag",
+)
 EXPERIMENTS = {
     "e01_aux_budget": ("02_ann_alignment", "e01_aux_budget", "reflex_climb"),
     "e02_main_baselines": ("03_baselines", "e02_main_baselines", "reflex_climb"),
@@ -100,12 +103,13 @@ def plan(argv, runs=None):
     parser.add_argument("--repeat", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--device", default="cuda:0")
+    parser.add_argument("--stage", type=int, choices=(4,), default=4)
     parser.add_argument("--rma-phase", choices=("policy", "adaptation", "joint"), default="joint")
     parser.add_argument("--snn-fusion", choices=("off", "lif", "grsn", "both"), default="off")
     ints = ("steps", "num-envs", "checkpoint-interval", "diagnostics-interval", "aux-samples",
             "aux-epochs", "aux-accumulation")
     floats = ("learning-rate", "aux-learning-rate", "max-grad-norm", "aux-max-grad-norm", "swap-temperature",
-              "desired-kl", "entropy-coef")
+              "desired-kl", "entropy-coef", "amp-reward-coef")
     strings = ("lr-schedule", "swap-reduction", "target-mode")
     bool_opts = ("actor-intra-feedback", "ppo-rollout-features")
     flags = ("snn-temporal", "snn-cuda-graphs", "snn-defer-sync", "eval")
@@ -154,7 +158,7 @@ def plan(argv, runs=None):
         parser.error("This experiment requires shim")
 
     prefix = "s_him" if opts.method == "shim" else "himloco"
-    task = f"{prefix}_{opts.robot}_b0_{variant}"
+    task = f"{prefix}_{opts.robot}_b0_{variant.removeprefix('b0_')}"
     method_label = opts.method.replace("-", "_")
     if opts.method == "fully-snn":
         method_label += "_" + opts.rma_phase
@@ -164,7 +168,7 @@ def plan(argv, runs=None):
                  "--seed", str(opts.seed), "--iterations", str(opts.iterations),
                  "--amp" if opts.amp == "on" else "--no-amp",
                  "--rma-phase", opts.rma_phase, "--snn-fusion", opts.snn_fusion,
-                 "--headless", "--device", opts.device]
+                 "--headless", "--device", opts.device, "--stage", str(opts.stage)]
     if opts.amp_motion_set:
         probe_raw += ["--amp-motion-set", opts.amp_motion_set]
     if opts.checkpoint:
@@ -188,7 +192,9 @@ def plan(argv, runs=None):
     amp_tag = _amp_tag(opts.amp == "on", info.get("motion_set"))
     date_prefix = datetime.now().strftime("%Y%m%d")
     mode_suffix = "__eval" if opts.eval else ("__resume" if opts.checkpoint else "")
-    base_name = f"{date_prefix}_{exp_tag}__{method_label}__{amp_tag}__s{opts.seed:03d}{mode_suffix}"
+    # [教学] 奖励快筛沿用定稿的 s42 标识，既有专题保留三位种子命名。
+    seed_tag = str(opts.seed) if topic == "reward_screen_v2" else f"{opts.seed:03d}"
+    base_name = f"{date_prefix}_{exp_tag}__{method_label}__{amp_tag}__s{seed_tag}{mode_suffix}"
 
     topic_dir = (runs or ROOT / "runs") / "s_him" / opts.robot / category / topic
     out = _allocate_run_dir(topic_dir, base_name, opts.repeat)
@@ -206,6 +212,8 @@ def plan(argv, runs=None):
         purpose=purpose,
         change_vs_baseline=opts.change,
         amp_motion_set=info.get("motion_set"),
+        amp_reward_coef=args.amp_reward_coef if args.amp else None,
+        stage=opts.stage,
         output=str(out),
     )
     check_existing(out.parent, info, opts.repeat)

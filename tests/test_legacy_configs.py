@@ -69,6 +69,7 @@ for task in list_tasks():
         del actual["terrain"]["curriculum_climb_bonus"]
 
         # [教学] 这两项是 S-HIM 在 L7 新增的扩展奖励，上游原版没有，比较前先剔除。
+        self.assertEqual(actual["rewards"]["scales"].pop("diagonal_trot"), 0.0)
         del actual["rewards"]["scales"]["swing_clearance"], actual["rewards"]["swing_clearance_target"]
         del actual["rewards"]["swing_clearance_step_margin"], actual["rewards"]["swing_clearance_max_height"]
         self.assertEqual(actual, expected)
@@ -117,8 +118,13 @@ for task in list_tasks():
             "himloco_go2_b0_stairs40": "go2.ablations",
             "s_him_go2_b0_swing09": "go2.ablations",
         }
+        reward_screen_tasks = {
+            f"{method}_go2_b0_{suffix}"
+            for method in ("s_him", "himloco")
+            for suffix in ("upstream", "diag", "linz15", "clear_soft", "upstream_diag")
+        }
         self.assertEqual({task for task in TASKS if not task.startswith("s_him_a1_d")},
-                         blind_modules.keys() | go2_modules.keys() | b0_modules.keys() | {
+                         blind_modules.keys() | go2_modules.keys() | b0_modules.keys() | reward_screen_tasks | {
             "es_wmp_a1_mixed", "es_wmp_a1_flat", "es_wmp_a1_parkour",
             "es_wmp_a1_parkour_soft", "es_wmp_a1_parkour_strict",
         })

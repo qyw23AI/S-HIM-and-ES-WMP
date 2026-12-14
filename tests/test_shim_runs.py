@@ -5,13 +5,16 @@
 """
 
 import json
+from itertools import product
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+import torch
 
 from graduation.experiments.shim_runs import inspect_task, record_run, verify_checkpoint
 from graduation.legacy import load_config
+from graduation.sim.blind_logic import diagonal_trot
 from scripts.train_shim import plan
 
 
@@ -68,6 +71,45 @@ def test_missing_or_mismatched_identity(assets):
 def test_managed_auxiliary_clip_forwarding(assets):
     _, args, _, _, _ = plan(arguments() + ["--aux-max-grad-norm", "10", "--max-grad-norm", "3"], assets)
     assert (args.aux_max_grad_norm, args.max_grad_norm) == (10.0, 3.0)
+
+
+def test_reward_screen_config_and_amp_override(assets):
+    _, args, info, cfg, train = plan(
+        arguments(method="ann") + ["--task-variant", "upstream_diag", "--amp-reward-coef", "1.25"],
+        assets,
+    )
+    scales = cfg.rewards.scales
+    assert scales.diagonal_trot == 0.3 and scales.lin_vel_z == -2.0
+    assert scales.tracking_lin_vel == 1.0 and scales.swing_clearance == 0.0
+    assert cfg.env.num_observations == 270 and cfg.env.num_privileged_obs == 238
+    assert train["policy"]["method"] == "himloco"
+    assert args.amp_reward_coef == info["amp_reward_coef"] == 1.25
+    assert info["stage"] == 4
+    b0, _ = load_config("himloco_go2_b0_reflex_climb")
+    assert b0.rewards.scales.diagonal_trot == 0.0
+
+
+def test_diagonal_trot_named_feet_and_gates():
+    # Store all sixteen contact configurations in a permuted body order.
+    contacts = torch.tensor(list(product((0.0, 1.0), repeat=4)))
+    forces = torch.zeros(16, 5, 3)
+    forces[:, 1:, 2] = 10 * contacts[:, [3, 1, 0, 2]]
+    core = SimpleNamespace(
+        body_names=["base", "RR_foot", "FR_foot", "FL_foot", "RL_foot"],
+        cfg=SimpleNamespace(asset=SimpleNamespace(foot_name="foot"), terrain=SimpleNamespace(mesh_type="plane")),
+        commands=torch.tensor([[0.20, 0.0]] * 16),
+        contact_forces=forces,
+    )
+    flat = diagonal_trot(core)
+    assert torch.equal(torch.nonzero(flat == 1.0).flatten(), torch.tensor([6, 9]))
+    assert (flat[0], flat[15]) == (0.0, 0.0)
+    core.cfg.terrain.mesh_type = "trimesh"
+    core.measured_heights = torch.tensor([[0.0, 0.05]] * 16)
+    torch.testing.assert_close(diagonal_trot(core), flat * 0.25)
+    core.measured_heights[:, 1] = 0.02
+    torch.testing.assert_close(diagonal_trot(core), flat * 0.625)
+    core.commands[:, 0] = 0.15
+    assert not diagonal_trot(core).any()
 
 
 def test_distinct_runs(assets):

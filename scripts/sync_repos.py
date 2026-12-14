@@ -122,6 +122,7 @@ S_HIM_MAPS: tuple[FileMap, ...] = (
             "methods/ppo_mlp/policy.py",
             "methods/fully_snn/__init__.py",
             "methods/fully_snn/rma.py",
+            "sim/blind_logic.py",
             "sim/himloco.py",
             "sim/shim_stairs.py",
             "experiments/__init__.py",

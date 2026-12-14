@@ -491,6 +491,11 @@ def make_blind_env(args):
     # [教学] 必须在 HIMLabEnv 构造前挂载：HIMCore.__init__ 内部会立即执行
     # `_prepare_reward_function()`，届时才按 `dt` 契约注册新奖励项。
     install_swing_clearance_reward(HIMCore, HIMFieldCore)
+    if getattr(legacy.rewards.scales, "diagonal_trot", 0.0):
+        from graduation.sim.blind_logic import diagonal_trot
+
+        HIMCore._reward_diagonal_trot = diagonal_trot
+        HIMFieldCore._reward_diagonal_trot = diagonal_trot
     env = HIMLabEnv(cfg)
     if hasattr(legacy.rewards, "air_time_target"):
         index = env.core.reward_names.index("feet_air_time")
