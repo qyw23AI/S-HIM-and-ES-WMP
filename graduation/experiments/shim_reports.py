@@ -120,6 +120,9 @@ def report(out):
              + (f' (`{info["motion_set"]}`)' if info.get("motion_set") else ""), ""]
     if info.get("purpose"):
         lines.extend([f'**Purpose**: {info["purpose"]}', ""])
+    if info.get("resume_from"):
+        # [教学] 续训说明直接展示父权重位置，便于对照初始轮次和清单哈希。
+        lines.extend([f'**Resume from**: `{info["resume_from"]}`', ""])
     if info.get("change_vs_baseline"):
         lines.extend([f'**Change vs baseline**: {info["change_vs_baseline"]}', ""])
     if info["robot"] == "a1" and out.name == "archive_reflex":

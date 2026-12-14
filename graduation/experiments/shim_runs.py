@@ -97,6 +97,10 @@ def inspect_task(args, robot):
         verify_checkpoint(state, robot, joints, args)
         info.update(checkpoint=str(args.checkpoint.resolve()), checkpoint_sha256=digest(args.checkpoint),
                     initial_iteration=state.get("iteration"), source_amp=bool(state.get("amp")))
+        if not args.eval:
+            # [教学] 另外记录可跨机器定位的备份路径，保留绝对路径和内容哈希供诊断。
+            source = args.checkpoint.resolve()
+            info["resume_from"] = str(source.relative_to(ROOT) if source.is_relative_to(ROOT) else source)
     return info, cfg, train
 
 
