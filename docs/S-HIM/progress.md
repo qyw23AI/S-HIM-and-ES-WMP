@@ -1,6 +1,15 @@
-# S-HIM 推进总记录
+# S-HIM 活跃推进与分析手册
+
+> **全局总控入口**：[docs/PROGRESS.md](../PROGRESS.md)（统筹 S-HIM + ES-WMP、实验分类 `01~06` 对齐、多机调度、科学假设矩阵与论文图表就绪度）  
+> **历史考古归档**：10～12 月初早期 A1（E/s/c/L/D）与 Go2 E00（B0/R 系列）详表已无损拆至 [history_archive.md](history_archive.md)，本页聚焦近期实测证据、当前冻结配方卡、前置门控与后续推进。
 
 **更新至 2026-12-14，北京时间。** 首次盘点版本为 `a5b1d60`，FullySNN 补验使用 `a4366d8`。下次接手先读本页，做完实验在[末尾追加记录](#log)，同时更新本节和[待办清单](#gates)。新实验在总仓进行，Go2 为主平台，Unitree A1 留作历史对照。
+
+**Go2 上游楼梯消融。** C3 在 @2000 完成对角项归因，随后释放 GPU 0。C4 为切系统停止本机训练并保留 @1000。新一轮固定三台远端、六组从零训练 5000 轮。环境采用同一 Go2 盲走任务，垂向地形适配只用于奖励，平地 `-2.0`，特权高程跨度至少 3 cm 时 `-0.8`。[实验方案](go2/02_ann_alignment/go2_upstream_stair_ablation_v1_plan.md) · [当前运行状态](../PROGRESS.md#三多机算力与在途任务调度板)
+
+**12 月 15 日 S4-SHIM 迁回本机。** 按用户指令，远端 S4-SHIM 在第 190 轮停下，尚未到首个 @500 检查点。本机 RTX 5060 Ti 沿用原 S4 奖励、SuperMimic AMP 和 A6 估计器配置，从零启动 5000 轮。五组 ANN 仍按原节点分配训练。 本机组随后按用户要求在第 2630 轮停训，保留 @`2500` 和更早断点。
+
+**Go2 S-HIM 对齐 S4-ANN 递进消融。** H1 固定小网络并调整 PPO，H2 只切换至完整 A6 估计器损失，H3 在 H2 上将 Actor 扩至 512／256、估计器宽度扩至 128。H1/H3 在远端 4090 GPU 1，H2 在本机 5060 Ti。采用同一 SuperMimic 参考池并各从零跑 3000 轮，按 500 轮间隔验收。[方案与批准差异](go2/02_ann_alignment/go2_shim_align_s4_plan.md)
 
 |现在最需要知道的事|结论与下一步|
 |---|---|
@@ -10,11 +19,11 @@
 |当前实验决策|下一轮 Go2 从零训练 R、A0、A6、A9，每组 5000 轮，先种子 1。先看辅助损失对齐能缩小多少差距，再决定是否改结构。|
 |开跑前的阻塞项|新采集 11 段已归档，旧规划仍写 15 段。先锁定本轮参考池，打通入口参数、估计器独立裁剪和变体目录，检查两机排期与实际运行配置。**本页没有改默认值或发起训练。**|
 
-[时间线](#timeline) · [A1 五组复核](#a1) · [FullySNN](#fully) · [早期 A1](#early) · [Go2 B0](#b0) · [全量与加速](#budget) · [触阶与损失诊断](#mechanism) · [AMP 版本](#amp) · [Go2 下一轮](#next) · [防重复检查](#gates) · [更新模板](#log)
+[时间线](#timeline) · [A1 五组复核](#a1) · [FullySNN](#fully) · [冻结配方卡](#recipe) · [早期考古归档](history_archive.md) · [全量与加速](#budget) · [触阶与损失诊断](#mechanism) · [AMP 版本](#amp) · [Go2 下一轮](#next) · [防重复检查](#gates) · [更新模板](#log)
 
 **读数约定**　本文用“A1 机器人”指机型，用“消融 A1”指降低交换损失权重的实验。E00/E01/E02 是机型内的实验编号。轮数前的 @ 表示检查点。训练上楼均级是课程中的环境难度，十级梯通过数是固定场景的结果。种子、起点、续训分支和重复回放分别计数。
 
-**证据顺序**　核对权重中的机型和模型配置、运行时实参、动作清单，再查逐轮日志和逐回合数据，最后对照设计稿与 Git。计划、提交标题和目录名无法证明实际运行配置。本文保留关键数字，`runs/`、部分 `artifacts/` 和工作区诊断笔记仅本机可见。纯源码克隆请先恢复归档。[权重盘点](inventory.md) · [权重表](weights.csv) · [历史运行索引](../../runs/s_him/archive_reports.json)
+**证据顺序**　核对权重中的机型和模型配置、运行时实参、动作清单，再查逐轮日志和逐回合数据，最后对照设计稿与 Git。计划、提交标题和目录名无法证明实际运行配置。本文保留关键数字，`runs/`、部分 `artifacts/` 和工作区诊断笔记仅本机可见。纯源码克隆请先恢复归档。[权重盘点](inventory.md) · [权重表](weights.csv) · [历史运行索引](../../runs/_archive/maintenance/archive_reports.json)
 
 <a id="timeline"></a>
 
@@ -26,13 +35,13 @@
 |---|---|---|---|
 |10-13 ～ 10-19|将 A1 HIMLoco 移入 Isaac Lab，复核论文设置|建立 ANN 移植基线。仿真、奖励与 AMP 后续又有变化，原论文数值仅作背景|独立仓 `2d588b9`、`f7ba940`|
 |11-26 前后|拆出 S-HIM，核对评测、试教师预热与单阶段训练|修正指令尺度和超时统计。教师预热没有打通高阶梯，转查冷启动、归一化和读出|独立仓 `a46a407`，总仓 `8a96192`，[早期](#early)|
-|11-26 ～ 11-28|E 系列、s6～s9、c 系列比较估计器、策略读出、PPO 与 AMP|保留连续膜电位读出作为主线。短训有动作或能上首阶仍可能无法完赛|[短训总结](../S-HIM第一次大范围短训方向总结.md)|
-|11-28 ～ 11-30|L1～L8 调地形、速度课程、关节惩罚、步态参考、摆动净空|L4_v2 跑到 5000 轮。L5 起历史和阈值已变。L7b/L8 的上楼均级未过预设门槛|`0b4def6`、`c5a2d2a`、`6c2ab5b`，[L 系列](../S-HIM单阶段越障实验方案.md)|
-|11-30 ～ 12-01|D 系列并行，补固定楼梯、估计器和动作读出对照|D6 低阶梯有进步，2000 轮未到目标。切 Go2 后环境和训练设置一起变动|[D 系列](../S-HIM六方向并行闯关实验方案_本地与Colab双端Codex版.md) · [迁移复盘](../D6与B0差异复盘_2026-12-01.md)|
-|12-01 ～ 12-03|Go2 E00，B0 与 R 系列共 9 条训练线|4 cm 有分化，8、12 cm 全部失败。开始区分课程、几何和网络问题|`a35b608`，[首轮结果](../S-HIM-B0首轮实验结果_2026-12-03.md)|
-|12-12|复测旧权重，分开单阶、十级梯、碰撞、速度和能耗|发现坡面与直立台阶差异很大。将“反射”拆成触阶、后续落脚和持续上楼|[诊断总览](../S-HIM-reflex/README.md) · [协议](../S-HIM-reflex/protocol.md)|
+|11-26 ～ 11-28|E 系列、s6～s9、c 系列比较估计器、策略读出、PPO 与 AMP|保留连续膜电位读出作为主线。短训有动作或能上首阶仍可能无法完赛|[短训总结](../_archive/S-HIM-early/S-HIM第一次大范围短训方向总结.md)|
+|11-28 ～ 11-30|L1～L8 调地形、速度课程、关节惩罚、步态参考、摆动净空|L4_v2 跑到 5000 轮。L5 起历史和阈值已变。L7b/L8 的上楼均级未过预设门槛|`0b4def6`、`c5a2d2a`、`6c2ab5b`，[L 系列](../_archive/S-HIM-early/S-HIM单阶段越障实验方案.md)|
+|11-30 ～ 12-01|D 系列并行，补固定楼梯、估计器和动作读出对照|D6 低阶梯有进步，2000 轮未到目标。切 Go2 后环境和训练设置一起变动|[D 系列](../_archive/S-HIM-early/S-HIM六方向并行闯关实验方案_本地与Colab双端Codex版.md) · [迁移复盘](../_archive/S-HIM-early/D6与B0差异复盘_2026-12-01.md)|
+|12-01 ～ 12-03|Go2 E00，B0 与 R 系列共 9 条训练线|4 cm 有分化，8、12 cm 全部失败。开始区分课程、几何和网络问题|`a35b608`，[首轮结果](go2/03_baselines/S-HIM-B0首轮实验结果_2026-12-03.md)|
+|12-12|复测旧权重，分开单阶、十级梯、碰撞、速度和能耗|发现坡面与直立台阶差异很大。将“反射”拆成触阶、后续落脚和持续上楼|[诊断总览](topics/reflex_study_README.md) · [协议](topics/protocol.md)|
 |12-12|查出估计器样本访问相差 250 倍，支持全量训练，做融合、图捕获与 Go2 E01|Full4 可用，五遍更新成本更高。短续训不足以决定长训楼梯表现|`73c14ce`、`eee6704`、`d8d2b2a`，[预算与加速](#budget)|
-|12-12 晚 ～ 12-13 午后|两台服务器执行 A1 对照排期，五组完成，另有 FullySNN|确认 A1 带 AMP 的连续上楼差距。两机部署名含 Go2，需从权重和任务复核机型|[A1 五组](#a1) · [双机排期](../S-HIM-reflex/dual-server-plan.md)|
+|12-12 晚 ～ 12-13 午后|两台服务器执行 A1 对照排期，五组完成，另有 FullySNN|确认 A1 带 AMP 的连续上楼差距。两机部署名含 Go2，需从权重和任务复核机型|[A1 五组](#a1) · [双机排期](topics/dual-server-plan.md)|
 |12-13 下午|复查摔倒漏判，分离 A1 与 Go2 配置、归档、训练入口和结果页|Go2 加连续倾斜条件。历史 A1 结果保留原规则。新训练显式选机型|`7c26ee1`、`1674917`、`00001f6`、`c1600f8`、`ed2d44c`、`24fdf97`、`16e37ed`|
 |12-13 ～ 12-14|回放干预速度与隐变量，核对辅助损失。整理各仓 AMP，训练和筛选 Go2 SuperMimic|增加 A6～A9 对齐方案。新采集 11 段已冻结，14 cm 有例外，需显式选择数据池|[损失与闭环](#mechanism) · [参考池](#amp)，`09a3f61`、`85bb97c`、`a5b1d60`|
 |12-14 00:36|A1 FullySNN RMA 完成适应阶段|取回末轮权重并补测。标准起点在接触楼梯前失稳，低起始高度结果受偏航影响|[第六项验收](#fully)|
@@ -46,6 +55,21 @@
 
 [网络组装](../../graduation/methods/s_him/policy.py) · [神经元](../../graduation/snn/neurons.py) · [动作读出](../../graduation/snn/population_actor.py) · [训练流程](../../graduation/experiments/blind.py) · [Go2 基线](../../graduation/legacy/s_him/go2/baselines.py)
 
+<a id="recipe"></a>
+
+## 1.5　Go2 当前冻结基线配方卡与混比红线
+
+> 启动任何新的 Go2 正式实验前，先核对此表；**凡改变下表中任一条件，均不得与历史批次直接做减法比较**。
+
+| 维度 | 当前锁定基准（Go2 B0 新一轮） | 禁止跨组混比红线 |
+|---|---|---|
+| **机身与资产** | Unitree Go2（`KP/KD=40/1.0`，`hip_reduction=1.0`，`action_scale=0.25`，50 Hz，出生高度 0.42 m，自碰撞关） | 严禁把 A1 结果直接当 Go2 门槛；Go2 与 A1 独立统计 |
+| **终止条件** | `base` 接触合力 >1 N + 超时 + **`>70°` 倾角持续 0.5 s（25 步）** | 历史 A1 五组采用旧 `base/trunk` 规则，禁止拿复位次数推算摔倒率 |
+| **输入与网络** | 6 帧 × 45 维本体（100 ms）；估计器 2×64 GRSN（`θ=0.70`，`CaReBN`）；Actor 256/128 LIF + 60 NLIF，**默认关闭层内反馈**；Critic 187 点高程 | 历史 L1~L4_v2 为 5 帧、`θ=1.0`、`obs` 目标，不能直接当新 S-HIM |
+| **AMP 参考池** | **已锁定 `go2_supermimic_v1`**（11 段动力学闭环筛选，70/20/10 权重，AMP 系数 `0.75`）；保留 `go2_omni_stairs_v1` 兼容 | 旧 B0/E01 用纯平地 `go2_procedural_omni`（11 段），严禁跨池相减 |
+| **PPO 与估计器** | `4096 envs × 100 steps × 5000 iters`，PPO 统一固定 `lr=8e-4`，AMP 系数 `0.75`；估计器默认全量更新（不再用旧 2% 抽样） | `A6~A9` 对齐前先核对 `config_resolved.json` 与 `amp_manifest.json` |
+| **标准评测协议** | 先 Isaac Lab 后 MuJoCo；0.6 m/s、50 Hz、16 s、十级 31 cm 踏深、16 配对起点；分列第 1/5/10 级、完赛、超时、侧出、跌倒、400ms 重撞与 800ms 承重 | 训练网格 7.5 cm 附近有斜沿，评测必须**配对分开报告直角沿与斜沿** |
+
 <a id="a1"></a>
 
 ## 2　重新验收 12 月 12～13 日的 A1 五组长训
@@ -57,19 +81,19 @@
 - **完成凭证**　五组各 20 个连续编号断点，退出码均为 0，验证均为 passed。五份 @5000 权重的 SHA-256 与回放校验记录一致。S-HIM 两组另有导出策略。旧 L4_v2 也有 @5000，见[区分方法](#early)。
 - **第六项已补验**　12-13 的采集在 14:19 只看到第 2781 轮。12-14 复用第一台服务器已有 SSH 会话核实，两阶段已完成。见 [FullySNN 评测与适用边界](#fully)。
 
-**找权重时先比对摘要。** 以下是 12-13 的末轮日志时间，SHA-256 仅显示前 12 位。续训前用[校验记录](../../runs/old1/a1-progress-20261213-1415/replay/verification.json)里的完整值。权重表保留了迁移当日路径，以下链接按当前归档定位。
+**找权重时先比对摘要。** 以下是 12-13 的末轮日志时间，SHA-256 仅显示前 12 位。续训前用[校验记录](../../runs/_archive/legacy_20261213/a1-progress-20261213-1415/replay/verification.json)里的完整值。权重表保留了迁移当日路径，以下链接按当前归档定位。
 
 |方法|末轮时间|运行参数|@5000 权重摘要|
 |---|---|---|---|
-|ANN|07:29:16|[ann-off](../../runs/s_him/a1/e02_main_baselines/ann/seed_001/archive_reflex/arguments.json)|[`93d3ab9ed3e0`](../../runs/s_him/a1/e02_main_baselines/ann/seed_001/archive_reflex/checkpoints/model_005000.pt)|
-|ANN + AMP|07:08:43|[ann-amp](../../runs/s_him/a1/e02_main_baselines/ann_amp/seed_001/archive_reflex/arguments.json)|[`e6b6fa224785`](../../runs/s_him/a1/e02_main_baselines/ann_amp/seed_001/archive_reflex/checkpoints/model_005000.pt)|
-|S-HIM|12:19:05|[shim-off](../../runs/s_him/a1/e02_main_baselines/shim/seed_001/archive_reflex/arguments.json)|[`45cefb64d87b`](../../runs/s_him/a1/e02_main_baselines/shim/seed_001/archive_reflex/checkpoints/model_005000.pt)|
-|S-HIM + AMP|12:14:26|[shim-amp](../../runs/s_him/a1/e02_main_baselines/shim_amp/seed_001/archive_reflex/arguments.json)|[`6aad453a2178`](../../runs/s_him/a1/e02_main_baselines/shim_amp/seed_001/archive_reflex/checkpoints/model_005000.pt)|
-|PPO-MLP|06:40:20|[ppo-mlp](../../runs/s_him/a1/e02_main_baselines/ppo_mlp/seed_001/archive_reflex/arguments.json)|[`70f23bda5668`](../../runs/s_him/a1/e02_main_baselines/ppo_mlp/seed_001/archive_reflex/checkpoints/model_005000.pt)|
+|ANN|07:29:16|[ann-off](../../runs/s_him/a1/03_baselines/reflex_5k_legacy/20261213_5groups__all__s001)|[`93d3ab9ed3e0`](../../runs/s_him/a1/03_baselines/reflex_5k_legacy/20261213_5groups__all__s001/checkpoints/ann-off-model_005000.pt)|
+|ANN + AMP|07:08:43|[ann-amp](../../runs/s_him/a1/03_baselines/reflex_5k_legacy/20261213_5groups__all__s001)|[`e6b6fa224785`](../../runs/s_him/a1/03_baselines/reflex_5k_legacy/20261213_5groups__all__s001/checkpoints/ann-amp-model_005000.pt)|
+|S-HIM|12:19:05|[shim-off](../../runs/s_him/a1/03_baselines/reflex_5k_legacy/20261213_5groups__all__s001)|[`45cefb64d87b`](../../runs/s_him/a1/03_baselines/reflex_5k_legacy/20261213_5groups__all__s001/checkpoints/shim-off-model_005000.pt)|
+|S-HIM + AMP|12:14:26|[shim-amp](../../runs/s_him/a1/03_baselines/reflex_5k_legacy/20261213_5groups__all__s001)|[`6aad453a2178`](../../runs/s_him/a1/03_baselines/reflex_5k_legacy/20261213_5groups__all__s001/checkpoints/shim-amp-model_005000.pt)|
+|PPO-MLP|06:40:20|[ppo-mlp](../../runs/s_him/a1/03_baselines/reflex_5k_legacy/20261213_5groups__all__s001)|[`70f23bda5668`](../../runs/s_him/a1/03_baselines/reflex_5k_legacy/20261213_5groups__all__s001/checkpoints/ppo-mlp-model_005000.pt)|
 
-**FullySNN 的复现边界**　已修复训练阶段访问 Critic 的问题、保存阶段标志，防止仅持策略阶段权重进入部署评测。此前 64 个环境下策略与适应各 2 轮、150 步 MuJoCo 回放已跑通。原作者 RMA 使用步态相位与残差控制，本项目适配版由历史预测特权编码，直接输出 12 个关节目标。作者原版、项目移植版和另一条 AMP 路线需要分开报告。[适配与短测](../S-HIM-reflex/estimator-fullysnn.md)
+**FullySNN 的复现边界**　已修复训练阶段访问 Critic 的问题、保存阶段标志，防止仅持策略阶段权重进入部署评测。此前 64 个环境下策略与适应各 2 轮、150 步 MuJoCo 回放已跑通。原作者 RMA 使用步态相位与残差控制，本项目适配版由历史预测特权编码，直接输出 12 个关节目标。作者原版、项目移植版和另一条 AMP 路线需要分开报告。[适配与短测](topics/estimator-fullysnn.md)
 
-[实际配置与曲线](a1/e02_main_baselines.md) · [五份权重与视频](a1/README.md) · [当时的状态快照](../S-HIM-reflex/a1-progress-20261213-1417.md) · [机型、关节和 SHA-256](../../runs/old1/a1-progress-20261213-1415/replay/verification.json)
+[实际配置与曲线](a1/e02_main_baselines.md) · [五份权重与视频](a1/README.md) · [当时的状态快照](a1/a1-progress-20261213-1417.md) · [机型、关节和 SHA-256](../../runs/_archive/legacy_20261213/a1-progress-20261213-1415/replay/verification.json)
 
 ### 2.2　训练数据
 
@@ -95,7 +119,7 @@
 
 无论开关 AMP，ANN 的上楼均级都在 @2000 到 @3000 之间反超同组 S-HIM。同一阶段，S-HIM + AMP 从 2.32 到 2.29，至 @5000 仅到 2.33。下次重点比对该阶段的估计器更新、动作变化和固定直梯结果，保留完整时间序列。开 AMP 的 S-HIM 风格奖励略高于 ANN，直梯成绩却更低。只按早期均级或总奖励淘汰策略，会错过真正的能力差异。
 
-[汇总 CSV](../../runs/old1/a1-progress-20261213-1415/report/01_训练汇总.csv) · [地形分布](../../runs/old1/a1-progress-20261213-1415/report/02_地形分布.csv) · [逐轮数据](../../runs/old1/a1-progress-20261213-1415/report/04_逐轮训练.csv) · [曲线总览](../../runs/old1/a1-progress-20261213-1415/report/A1-overview.png)
+[汇总 CSV](../../runs/_archive/legacy_20261213/a1-progress-20261213-1415/report/01_训练汇总.csv) · [地形分布](../../runs/_archive/legacy_20261213/a1-progress-20261213-1415/report/02_地形分布.csv) · [逐轮数据](../../runs/_archive/legacy_20261213/a1-progress-20261213-1415/report/04_逐轮训练.csv) · [曲线总览](../../runs/_archive/legacy_20261213/a1-progress-20261213-1415/report/A1-overview.png)
 
 ### 2.3　MuJoCo 固定十级直梯
 
@@ -109,7 +133,7 @@
 |S-HIM + AMP|16|16|16|7|0|0|0|0|
 |PPO-MLP|16|0|0|0|0|0|0|0|
 
-[早期 @1000 的 512 个回合](../../runs/old1/a1-progress-20261212-2301/replay/summary.csv)只含 ANN 和 S-HIM 的四个配置。当时 5 cm 完赛数依次是 ANN 0、ANN + AMP 0、S-HIM 1、S-HIM + AMP 7，6.5 cm 及以上全部为 0。到 @5000，ANN + AMP 的 10 cm 已到 15/16。早期领先和最终领先的组发生变化。
+[早期 @1000 的 512 个回合](../../runs/_archive/legacy_20261213/a1-progress-20261212-2301/replay/summary.csv)只含 ANN 和 S-HIM 的四个配置。当时 5 cm 完赛数依次是 ANN 0、ANN + AMP 0、S-HIM 1、S-HIM + AMP 7，6.5 cm 及以上全部为 0。到 @5000，ANN + AMP 的 10 cm 已到 15/16。早期领先和最终领先的组发生变化。
 
 **把失败拆到每一级。** “达到”要求每只脚分别在该级或更高处以 ≥10 N 承重至少 20 ms，四足可先后完成。碰到立面不计上阶。完赛单独按机身和足端位置统计。
 
@@ -123,17 +147,17 @@
 
 10 cm 开 AMP 的 S-HIM 有 6 次未达首阶、9 次在首阶至第 5 级之间中断、1 次过了第 5 级仍失败，最终 15 次超时、1 次侧出。8.5 cm 一旦达到首阶，11 次都到了第 5 级，之后又损失 4 次。**两种高度应分开分析。** 开 AMP 后两种策略在 8.5 cm 都有改善，差距仍为 9/16，即 56.25 个百分点。10 cm 差距为 93.75 个百分点。仅一个训练种子，不能据此估计跨种子稳定性。
 
-**为什么分阶和完赛都要留。** 关 AMP 的 S-HIM 在 [10 cm 起点 14](../../runs/old1/a1-progress-20261213-1415/replay/shim-off-5000-10.json) 四足都到过第 10 级，最远 x 只有 4.959 m，超时。在 [8.5 cm 起点 15](../../runs/old1/a1-progress-20261213-1415/replay/shim-off-5000-8.5.json) 通过终线时，有一只足的最高有效承重仍是第 9 级。两项指标不总是互相包含。
+**为什么分阶和完赛都要留。** 关 AMP 的 S-HIM 在 [10 cm 起点 14](../../runs/_archive/legacy_20261213/a1-progress-20261213-1415/replay/shim-off-5000-10.json) 四足都到过第 10 级，最远 x 只有 4.959 m，超时。在 [8.5 cm 起点 15](../../runs/_archive/legacy_20261213/a1-progress-20261213-1415/replay/shim-off-5000-8.5.json) 通过终线时，有一只足的最高有效承重仍是第 9 级。两项指标不总是互相包含。
 
-[回放汇总](../../runs/old1/a1-progress-20261213-1415/replay/summary.csv) · [640 回合](../../runs/old1/a1-progress-20261213-1415/replay/trials.csv) · [分阶与干预](../S-HIM-reflex/ann-alignment-review-20261213/method-design.md) · [对照视频](../../runs/old1/a1-local-20261213-1431/A1-comparison.mp4)
+[回放汇总](../../runs/_archive/legacy_20261213/a1-progress-20261213-1415/replay/summary.csv) · [640 回合](../../runs/_archive/legacy_20261213/a1-progress-20261213-1415/replay/trials.csv) · [分阶与干预](go2/02_ann_alignment/ann-alignment-review-20261213/method-design.md) · [对照视频](../../runs/_archive/legacy_20261213/a1-local-20261213-1431/A1-comparison.mp4)
 
 ### 2.4　复位缺陷与适用边界
 
 27,776 条逐轮记录中，复位数只出现 0 或 4096。A1 用 `base` 判机身接触，实际碰撞体在 `trunk`。本机强制姿态试验里，A1 的 base 检出 0/16，trunk 16/16。Go2 的 base 检出 8/16，侧翻仍可能漏判。这里的分母是人为构造的姿态数，不能换算为训练摔倒率。
 
-Go2 保留原有 base 接触合力 >1 N 和超时判定，另加**倾角严格大于 70° 且连续 0.5 秒**，50 Hz 下为 25 个连续控制步，回到阈值内重新计时。[加条件后的复测](../../runs/old1/a1-local-20261213-1431/go2/tilt-check/pose_summary.csv)中，8 次左右侧翻均在第 25 步终止，4 次站立在 100 步内无误触发。提交 `7c26ee1` 晚于五组长训。历史 A1 保留当时的训练和回放结果，不能用新规则追认历史摔倒统计。若重训 A1，先修正碰撞体选择并独立验收。
+Go2 保留原有 base 接触合力 >1 N 和超时判定，另加**倾角严格大于 70° 且连续 0.5 秒**，50 Hz 下为 25 个连续控制步，回到阈值内重新计时。[加条件后的复测](../../runs/_archive/legacy_20261213/a1-local-20261213-1431/go2/tilt-check/pose_summary.csv)中，8 次左右侧翻均在第 25 步终止，4 次站立在 100 步内无误触发。提交 `7c26ee1` 晚于五组长训。历史 A1 保留当时的训练和回放结果，不能用新规则追认历史摔倒统计。若重训 A1，先修正碰撞体选择并独立验收。
 
-[A1 姿态](../../runs/old1/a1-local-20261213-1431/pose_summary.csv) · [Go2 姿态](../../runs/old1/a1-local-20261213-1431/go2/pose_summary.csv) · [排查记录](../S-HIM-reflex/a1-go2-contact-20261213.md) · [终止实现](../../graduation/sim/himloco.py)
+[A1 姿态](../../runs/_archive/legacy_20261213/a1-local-20261213-1431/pose_summary.csv) · [Go2 姿态](../../runs/_archive/legacy_20261213/a1-local-20261213-1431/go2/pose_summary.csv) · [排查记录](a1/a1-go2-contact-20261213.md) · [终止实现](../../graduation/sim/himloco.py)
 
 <a id="fully"></a>
 
@@ -143,16 +167,16 @@ Go2 保留原有 base 接触合力 >1 N 和超时判定，另加**倾角严格�
 
 |阶段与验证文件|实际轮次|结束时间|累计耗时|奖励/步|XY RMSE (m/s)|总均级|上楼均级|上楼 ≥5|
 |---|---|---|---:|---:|---:|---:|---:|---:|
-|[特权策略](../../runs/a1-fullysnn-20261214/fully-policy/validation.json)|1～3750|12-13 20:55|25.64 h|0.01332|0.595|3.51|1.11|0/1229|
-|[历史适应](../../runs/a1-fullysnn-20261214/fully-adapt/validation.json)|3751～5000|12-14 00:36|3.68 h|0.02137|0.570|3.41|1.28|0/1229|
+|[特权策略](../../runs/s_him/a1/03_baselines/reflex_5k_legacy/20261214_fullysnn_rma__fully_snn__noamp__s001/fully-policy/validation.json)|1～3750|12-13 20:55|25.64 h|0.01332|0.595|3.51|1.11|0/1229|
+|[历史适应](../../runs/s_him/a1/03_baselines/reflex_5k_legacy/20261214_fullysnn_rma__fully_snn__noamp__s001/fully-adapt/validation.json)|3751～5000|12-14 00:36|3.68 h|0.02137|0.570|3.41|1.28|0/1229|
 
 - **完成证据**　两阶段退出码都为 0，validation 均为 passed，5000 轮记录连续，合计约 29 小时 19 分。服务器有 15 + 5 个编号存档。已取回各阶段的 model.pt、末轮编号权重、验证文件和退出码，文件 SHA-256 与远端一致。同阶段两份权重的模型张量及地形等级相同。
-- **权重衔接**　适应阶段从 [fully-policy/model.pt](../../runs/a1-fullysnn-20261214/fully-policy/model.pt) 开始。比较两阶段末轮，仅适应模块的 6 个参数张量变化。部署使用 [fully-adapt/model_005000.pt](../../runs/a1-fullysnn-20261214/fully-adapt/model_005000.pt)，SHA-256 前缀 `de21a21e7fbb`。核对 A1、关节顺序、阶段、六帧历史和 12 维动作。首段依赖特权信息，两段奖励不可直接当作同一策略的进步曲线。
+- **权重衔接**　适应阶段从 [fully-policy/model.pt](../../runs/s_him/a1/03_baselines/reflex_5k_legacy/20261214_fullysnn_rma__fully_snn__noamp__s001/fully-policy/model.pt) 开始。比较两阶段末轮，仅适应模块的 6 个参数张量变化。部署使用 [fully-adapt/model_005000.pt](../../runs/s_him/a1/03_baselines/reflex_5k_legacy/20261214_fullysnn_rma__fully_snn__noamp__s001/fully-adapt/model_005000.pt)，SHA-256 前缀 `de21a21e7fbb`。核对 A1、关节顺序、阶段、六帧历史和 12 维动作。首段依赖特权信息，两段奖励不可直接当作同一策略的进步曲线。
 - **主测**　按第 2.3 节同一协议，MuJoCo 3.16.0 CPU，机身起始高度 42 cm。平地和 5、6.5、8.5、10、12、14、16 cm 十级直梯各 0/16。所有起点均在第 172 或 185 个控制步失稳，约 3.44 或 3.70 秒。每档都在接近首阶前结束。各档复用了同一起点和相同的平地接近段，不能把 128 回合解释为 128 个独立失败机制，也无法测出该策略触阶后的恢复表现。
 - **复核**　每档用前五组的 S-HIM + AMP @5000 起点 0 校验，结局、步数和最远位置均复现。另用仓库原生控制器复核平地和 10 cm 的起点 0、1，结果一致。再测这两档全部起点，机身高度降到 14 cm 以下触发失稳，足端最远 x 约 0.532 m，首阶在 1.50 m。这是离线回放判据，与训练中 A1 的 base 漏判分开记录。
 - **起始姿态敏感性**　仅将平地起始高度改为 34 或 30 cm，分别通过 8/16。两档均是偏航 0 的 8 次全部失败、偏航 0.035 rad 的 8 次全部通过。这是额外诊断，保留 42 cm 的正式结果。
 
-[校验与阶段统计](../../runs/a1-fullysnn-20261214/verification.json) · [主测汇总](../../runs/a1-fullysnn-20261214/replay/summary.csv) · [128 条回合](../../runs/a1-fullysnn-20261214/replay/trials.csv) · [起始姿态复测](../../runs/a1-fullysnn-20261214/sensitivity/starts.csv)
+[校验与阶段统计](../../runs/s_him/a1/03_baselines/reflex_5k_legacy/20261214_fullysnn_rma__fully_snn__noamp__s001/verification.json) · [主测汇总](../../runs/s_him/a1/03_baselines/reflex_5k_legacy/20261214_fullysnn_rma__fully_snn__noamp__s001/replay/summary.csv) · [128 条回合](../../runs/s_him/a1/03_baselines/reflex_5k_legacy/20261214_fullysnn_rma__fully_snn__noamp__s001/replay/trials.csv) · [起始姿态复测](../../runs/s_him/a1/03_baselines/reflex_5k_legacy/20261214_fullysnn_rma__fully_snn__noamp__s001/sensitivity/starts.csv)
 
 ### 2.6　同一权重在 Isaac Lab 与 MuJoCo 的表现
 
@@ -161,122 +185,11 @@ Go2 保留原有 base 接触合力 >1 N 和超时判定，另加**倾角严格�
 - **起步**　Isaac Lab 平面直接起步通过 14/16，其余 2 次越界。MuJoCo 直接起步 0/16，先走 20 ms 零动作并重填六帧历史后 16/16。继续到 16 秒，后者全部越界。两引擎首个动作相同，20 ms 后已产生状态差。统一限矩未改善。
 - **楼梯**　原生 B0 的 5 和 6.5 cm 低阶每级有 10 cm 长的斜面。5 cm 改为直角后，部署策略和特权教师均从 16/16 降至 0/16。无 AMP 的 S-HIM 过 13/16，ANN 过 16/16。直角组前脚底峰值中位数分别为 5.47、5.90、8.95、10.25 cm。注意斜沿与直沿的课程差异。MuJoCo 加预步后 112 次均已撞到首阶，十级完赛仍为 0。
 - **引用**　256 条同输入推理动作一致。项目改过动作接口、步态发生器、历史与训练时序。保留为「FullySNN-RMA 项目适配版」，原论文复现单列待做。
+- **后续机型**　[Go2 公开 RMA 的迁移方案](go2/03_baselines/fullysnn-reproduction.md)单独排期。A1 只留作历史核对，不新开训练或仿真。
 
-<a id="early"></a>
+## 3 ～ 4　早期 A1（E/s/c/L/D）与 Go2 E00（B0/R 系列）归档入口
 
-## 3　早期 A1 实验如何走到现在
-
-### 3.1　先让策略走起来
-
-|实验|遇到的问题和处理|当时结果与保留的经验|
-|---|---|---|
-|P0、评测协议 v2|排查指令缩放、超时截断、复位后空回合。对重复输入只算一次投影|补齐观测缩放，物理指令 0.8 m/s 对应策略输入 1.6。早期 4 微步输入投影从 32768 降到 8192 MAC，动作差 0，梯度最大差约 5.96e-8。小批试验阈值降至 0.60 后发放率约从 3% 到 22%，只能验证信号能传递|
-|最早的脉冲策略与 E0|从 128/64、4 个内部微步、每关节 5 个输出单元开始，检查策略概率比与超时处理|种子 1 @225 楼梯 0/16，首帧输出静默。E1 换偏置和输出归一化后末层已有脉冲，短期平地仍失败。后续同时测发放、动作幅度与实际位移|
-|教师预热|2048 环境、300 轮，最初 75 轮引入教师|16 cm、踏深 27 cm、评测种子 31，[预热组 @300](../../runs/old1/s-him-paper/teacher-warmstart/stairs/model-seed31.json) 为 0/50，[脉冲输出候选 @125](../../runs/old1/s-him-paper/candidate-spike-output/stairs/model_000125-seed31-recovery.json) 为 0/16。保留负结果，主线继续单阶段学习|
-|E1～E3|依次查输出偏置、归一化、辅助更新引起的动作变化、PPO 步长、裁剪和探索噪声|E1-C 到 E2-C，@125 的 adapt KL 由 0.173 降至 0.059，平地仍 0/16。E3 降低噪声更新速度的脉冲组到 @300 仍为 0/16。E3 自适应 GRSN + ELU 在 @125、200、250 分别为 0、14、16 次通过。需分别观察估计器和动作读出|
-|s1～s3|增宽至 256/128，8 微步、群体 10、LayerNorm。后续同时调整交换损失、学习率和 KL|s1 @200 平地 0/16。s2 @150、200、225 前进速度 0.065、0.059、0.010 m/s，s3 @200 仅 0.008。s2 使用 obs 目标且多项同改，仍需 A6 的独立对照|
-|s4、s5|PopSAN 高斯群体输入、电流型 LIF，以及隐藏发放率线性读出|[s4 @50](../../runs/old1/s-him-paper/single-stage-audit/s4_popsan/flat_50.json) 和 s5 @200 平地均 0/16。另有[层内反馈和时序输入接口试验](../../runs/old1/s-him-paper/single-stage-audit/policy-design-check/result.txt)，只验证前向和梯度|
-|s6、s7|无 AMP、沿用早期 ANN 奖励，改变 KL 设置|@250 和 @300 的平地 1 m 测试均为 0/16，速度中位数约 −0.015、0.000 m/s。检查平滑惩罚、动作幅度、探索噪声及参考步态|
-|s8、s9|引入 a1_trot 与爬楼奖励，调整离散动作相关惩罚和探索方差|s8 从 @1700 续 600 轮，@2300 的 4/8/12 cm 双段窄梯完赛分别 13/9/4 次。s9 二值输出 @2700 的 4/8 cm 完赛 9/3 次。早期 ANN @4900 的 16 cm 为 6/16。参考中的速度和小跳与期望步态存在偏差，随后试对角步态，侧偏原因仍有混杂|
-|s10|PopSAN 加 AMP|[@300 平地](../../runs/old1/s-him-paper/single-stage-audit/s10_amp_popsan/flat_300.json) 1/16，速度中位数 0.084 m/s。后来用同预算 c 系列再比较|
-
-[评测修正](../../artifacts/evaluation-protocol-v2/README.md) · [P0 验证](../../artifacts/p0-validation/README.md) · [教师预热](../../runs/old1/s-him-paper/teacher-warmstart/validation.json) · [E 系列](../S-policy/method-design.md) · [单阶段记录](../../runs/old1/s-him-paper/single-stage-audit/)
-
-<details>
-<summary>展开 16 份 s8、s9 双段窄梯面板和各自续训来源</summary>
-
-s8 为 AMP + NLIF，s9 为 AMP + 二值脉冲。每份平地 0.6 m/s 的 1 m 测试均为 16/16。楼梯每档 16 次，每次最多 800 步。表中缩短目录前缀，点击可查原始 JSON。父权重取同目录 validation.json 的 checkpoint 字段。s8 的两个 @2300 来自同一起点，成绩完全不同。snn_climb 分支继续练到 @2800，前三档完赛数都有回落。
-
-|面板|父权重|4 cm|8 cm|12 cm|16 cm|
-|---|---|---:|---:|---:|---:|
-|[s8_e5 @700](../../runs/old1/s-him-paper/single-stage-audit/s8_amp_nlif_e5/panel_700.json)|s8 @300|0|0|0|0|
-|[s8_refine @900](../../runs/old1/s-him-paper/single-stage-audit/s8_amp_nlif_refine/panel_900.json)|s8_e5 @700|1|0|0|0|
-|[s8_climb @1200](../../runs/old1/s-him-paper/single-stage-audit/s8_amp_nlif_climb/panel_1200.json)|s8_refine @900|1|0|0|0|
-|[s8_upstairs @1300](../../runs/old1/s-him-paper/single-stage-audit/s8_amp_nlif_upstairs/panel_1300.json)|s8_refine @900|0|0|0|0|
-|[s8_stairs @1400](../../runs/old1/s-him-paper/single-stage-audit/s8_amp_nlif_stairs/panel_1400.json)|s8_refine @900|0|0|0|0|
-|[s8_refine2 @1500](../../runs/old1/s-him-paper/single-stage-audit/s8_amp_nlif_refine2/panel_1500.json)|s8_refine @900|0|0|0|0|
-|[s8_climb2 @1700](../../runs/old1/s-him-paper/single-stage-audit/s8_amp_nlif_climb2/panel_1700.json)|s8_climb @1200|0|0|0|0|
-|[s8_highstairs @2100](../../runs/old1/s-him-paper/single-stage-audit/s8_amp_nlif_highstairs/panel_2100.json)|s8_climb2 @1700|2|0|0|0|
-|[s8_snn_climb @2300](../../runs/old1/s-him-paper/single-stage-audit/s8_amp_nlif_snn_climb/panel_2300.json)|s8_climb2 @1700|13|9|4|0|
-|[s8_stairs_compact @2300](../../runs/old1/s-him-paper/single-stage-audit/s8_amp_nlif_stairs_compact/panel_2300.json)|s8_climb2 @1700|0|0|0|0|
-|[s8_snn_stair @2400](../../runs/old1/s-him-paper/single-stage-audit/s8_amp_nlif_snn_stair/panel_2400.json)|未见同目录实参|9|6|2|0|
-|[s8_snn_climb2 @2800](../../runs/old1/s-him-paper/single-stage-audit/s8_amp_nlif_snn_climb2/panel_2800.json)|s8_snn_climb @2300|11|6|1|0|
-|[s9_climb @1000](../../runs/old1/s-him-paper/single-stage-audit/s9_amp_spike_climb/panel_1000.json)|s9_v2 @550|1|0|0|0|
-|[s9_climb2 @1500](../../runs/old1/s-him-paper/single-stage-audit/s9_amp_spike_climb2/panel_1500.json)|s9_climb @1000|0|0|0|0|
-|[s9_snn_climb2 @2100](../../runs/old1/s-him-paper/single-stage-audit/s9_amp_spike_snn_climb2/panel_2100.json)|s9_climb2 @1500|7|3|0|0|
-|[s9_snn_climb3 @2700](../../runs/old1/s-him-paper/single-stage-audit/s9_amp_spike_snn_climb3/panel_2700.json)|s9_snn_climb2 @2100|9|3|0|0|
-
-</details>
-
-**400 轮冷启动横筛。** 统一 2048 × 100、snn-stair、a1_trot、AMP 系数 0.5。下表为课程均级，旧报告里的“零跌倒”受终止条件影响。
-
-|c1 PopSAN|c1b 放宽 KL|c2 NLIF|c3 全二值|c4 Actor CaReBN|c5 GRSN + ELU|
-|---:|---:|---:|---:|---:|---:|
-|0.374|0.666|2.405|1.459|0.388|2.815|
-
-c2 的 4 cm 完赛 3/16，作为后续脉冲主线。c4 的 16 cm 有 9/16 到首阶。c5 课程最高，4 cm 完赛却为 0/16，且仍用 GRSN 估计器，不能当成原生 ANN。以上均按[当时面板](../S-HIM第一次大范围短训方向总结.md)解释。
-
-### 3.2　L 系列从步态转向连续上楼
-
-[旧运行目录](../../runs/old1/s-him-long/)中的日志末轮、最后可用权重、预设训练上限可能不同。中断组只记实际见到的范围。
-
-|批次|改了什么|读数、停止原因与后续处理|
-|---|---|---|
-|L1|对角步态，先练楼梯|日志到 3528 轮，@3500 单类楼梯均级约 6.32。与混合地形总体均值分开|
-|L2、L3|混合地形、速度课程和 wmp30，对初始速度范围和晋级阈值做调整|分别见到 610、2070 轮。课程阈值与神经元发放阈值分开记录|
-|L4、L4_v2|试 joint24 与奖励调整。第一轮记录到 427，v2 完成 5000|v2 总均级 5.188，上楼 3.565。旧双段窄梯 4/8/12/16 cm 完赛 16/15/9/3 次。该权重用于 12-12 的单阶诊断|
-|L5 两次中断|改多速度参考，调整历史、估计目标和阈值|一次系统内存压力终止，目录标 361。另一次碰撞与 AMP 排查中止，目录标 1054、末日志约 1058。复盘要取最后完整断点|
-|L6|改程序化全向参考和碰撞相关奖励|约 1945 轮停止。对角步态回来，但约 7.8 Hz 高频抖动、抬足低。随后加摆动净空和动作平顺约束|
-|L7b、L8|控制高频动作、调整净空，比较 wmp30|L7b 平地主频约 3.41 Hz。@1000 上楼均级分别 1.3051、1.3116，都没过 1.60，转多方向试验|
-
-**历史更正**　提交 `b8fb150` 标题含 0.70。逐份核对可用末次权重后，L1 至 L4_v2 实际为 **5 帧、GRSN 阈值 1.0、目标 obs**。L5 起至 L6、L7b、L8 和 D2、D3、D6 为 **6 帧、0.70、目标 himloco**。12 月双机 A1 五组是独立新训。只写“A1 第 5000 轮”会选错权重。
-
-[L4_v2 实参](../../runs/old1/s-him-long/L4_v2_shim_nlif_rough_joint24_4096/validation.json) · [旧面板](../../runs/old1/s-him-long/L4_v2_shim_nlif_rough_joint24_4096/panel_5000.json) · [L 系列设计](../S-HIM单阶段越障实验方案.md)
-
-### 3.3　D 系列与同场复核
-
-- D2 用前视净空，D3 放松垂直运动惩罚并调滞空，@1000 上楼均级分别为 1.1400、1.2327。D6 联合改楼梯 AMP、关节跟踪误差、层内反馈、慢指令和前视净空，@1000 达 2.0325，@2000 为 2.7022，未到 3.0。D1 仅找到 19 轮记录，D4、D5 在本批归档未找到实训证据。[调度日志](../../runs/old1/s-him-long/six-directions-local/supervisor.log)
-- 11-30 后期从 `l1_lookahead` 转向 `l1_dual`，把过高净空目标改成基础值 8 cm 与前方高差加 3 cm 取较大值，封顶 20 cm。旧任务名称可能沿用，回放要查当时奖励实现和实参。
-- [同场十级梯复测](../S-HIM-stairs/stairs-2000-matched.md)中，按 ANN、L4、D6 顺序，名义 @2000 的 8 cm 完赛为 **9、0、14**，12 cm 为 **0、0、3**，16 cm 都为 0，分母各 16。上游 ANN 的存档索引可能多一次更新。三组训练配方不同，无法从此表断言某种神经元更好。[144 回合原始数据](../../runs/old1/s-him-long/stairs-2000-matched/results.json)
-- [固定历史探针](../S-HIM-stairs/estimator-comparison-2000.md)中，混合轨迹上识别“前足已承重、后足待跨阶”的 AP 从当前观测 0.412，到加 ANN/L4/D6 的 z 后分别为 0.437/0.502/0.530。轨迹源为 ANN4900、L4_5000、D6_2000，按起点五折。单看 D6 轨迹结论又不同。探针衡量能否读出信息，动作方向还需闭环验证。
-- [动作拟合](../S-HIM-stairs/cpu-check.md)固定 D6 估计器、采用 128/64 隐层拟合目标动作，触阶附近 ELU、NLIF、二值读出 RMSE 为 0.280、0.314、0.964。24 次首次碰阶中只有 1 次速度低于 0.15 m/s。后续分开“接触”和“受阻”，避免把正常落脚计作需要修正的碰撞。[逐足扰动检查](../S-HIM-stairs/disturbance-check.md)
-
-<a id="b0"></a>
-
-## 4　Go2 E00 与几何排查
-
-### 4.1　B0 与 R 系列
-
-共 9 条训练线、17,000 有效轮次、576 个开发回合。单训练种子，同一权重每档 16 个起点。九组平地全通过，8 cm 和 12 cm 十级直梯全部 0/16。下表选用复算后的完整上楼列。
-
-|组别|主要改动|末轮|上楼均级|4 cm 完赛/16|
-|---|---|---:|---:|---:|
-|B0 ANN|Go2 HIMLoco|2000|1.9642|7|
-|B0 S-HIM|历史脉冲对照|2000|1.6225|7|
-|R2|历史 6 帧延至 8 帧|1000|1.3238|2|
-|R4|关闭 Actor 层内反馈|2000|1.5183|13|
-|R8|R4 再加 12 维关节跟踪误差|2000|1.5728|16|
-|R9|R8 净空目标 8→9 cm，权重 −1→−1.5|2000|1.7128|3|
-|R3 S-HIM|关闭反馈，上楼环境占 40%|2000|1.7157|5|
-|R3 ANN|上楼环境占 40%|2000|2.3575|15|
-|R5|关闭反馈，换 atan 替代梯度|2000|1.7453|1|
-
-1. R2 低于同期 B0 的 1.3881，按规则早停，R6 跳过，R7 未启动。R4 拼接续训段，恢复时未保存完整随机状态。R9 首次 @1000 因监督器写事件时重复传入 `event` 报错，训练子进程被终止。取修复后从零重跑的结果。今后检查监督器写事件、跨门槛和异常退出路径。不要将中断段重复累计。
-2. 原 R3 监督脚本沿用 30% 的第 6～11 列，实际需用第 6～13 列，均从 0 编号。原报 S-HIM 1.7095、ANN 2.3507。更正后差距约为 0.642 级。以后直接从环境分配取列和分母。
-3. R5 的课程成绩在脉冲组最高，4 cm 却有 15 次侧出。R9 奖励扣分加重，4 cm 完赛反而由 16 降至 3。R8 在 8 cm 有 4 次四足几何越沿，仍没有完赛。净空奖励乘水平足速，卡住后惩罚可能反而减弱。检查航向、反复撞沿、实际承重和后足跟进。
-4. B0 ANN 用固定学习率，S-HIM 自适应。D6 切到 B0 同时变了机体、参考动作、输入、速度课程与奖励。旧配方比较不能解释神经元的独立贡献。旧 B0 的 11 段是程序化平地动作，R3 S-HIM、R5、R9 等缺少可确认清单的分支继续标为池未知。
-
-[首轮计划](../S-HIM-B0首轮中长训计划_2026-11-30.md) · [完整列与固定阶复算](../S-HIM-Go2-ANN/method-design.md) · [E00 权重](go2/e00_b0.md) · [回放证据](../../artifacts/go2-ann-alignment/) · [历史池登记](../amp/history.csv)
-
-### 4.2　12 月 12 日复测带来的三条修正
-
-|原来的疑问|固定条件后看到的现象|今后如何测|
-|---|---|---|
-|能跨高阶为什么走不完|旧 A1 L4_v2 在 16 cm 单阶 16/16，十级梯 0/16。12/14/16 cm 十级梯为 16/6/0。16 cm 有 11/16 回合出现同足同阶至少 5 次撞击|分开单阶、连续换步、同足重撞、重新承重和完赛|
-|训练地形有楼梯，为何固定直角梯差|训练网格间距 0.1 m，坡度阈值 0.75，约 7.5 cm 附近会改变沿口几何。8.5 cm 高度下把直沿改成水平延伸 10 cm 的斜沿，R3 ANN、R3 S-HIM、R8 由 0 次通过变为 16、12、16 次|留存实际网格和截面，直沿、斜沿配对。报告时分开几何、引擎和初始位姿|
-|脉冲是否能兼顾速度和能耗|当时 A1 的 ANN/S-HIM 在 0.6 m/s 的速度 RMSE 为 0.0457/0.0488，在 1.0 m/s 为 0.0515/0.1148。前一档仿射运算能耗估算为 1113.7/234.5 nJ|约 79% 降幅限 45 nm 运算代理。再测实机延迟、功耗、单位距离和每次成功所需能量，失败也要计成本|
-
-[阶高与几何](../../artifacts/shim-reflex-1212/scores.csv) · [分阶进度](../../artifacts/shim-reflex-1212/riser_progress.csv) · [网格](../../artifacts/shim-reflex-1212/mesh_probe.json) · [速度与能耗](../../artifacts/shim-reflex-1212/speed_energy.csv)
+早期 10 月～12 月 3 日的完整实测与 12-12 复测（含 16 份 `s8/s9` 面板、`L1~L8`、`D2~D6`、`Go2 B0/R` 9 条训练线及 7.5 cm 斜沿发现）已无损移至 **[history_archive.md](history_archive.md)**，对应留存的关键里程碑权重位于 `runs/s_him/a1/03_baselines/early_milestones_legacy/` 与 `runs/s_him/go2/03_baselines/b0_legacy_2k/`。
 
 <a id="budget"></a>
 
@@ -295,7 +208,7 @@ c2 的 4 cm 完赛 3/16，作为后续脉冲主线。c4 的 16 cm 有 9/16 到�
 |Full20|409600|1|10|20|分离更新次数，同时有效批大小有变化|
 |FivePass|2048000|5|50|20|对齐 ANN 访问次数和步数，Go2 A9|
 
-同一个 Go2 B0 @2000 各续 5 轮，Legacy、Full4、FivePass 平均整轮为 9.10、10.44、15.74 秒，辅助更新引起的动作 KL 为 0.145、0.149、0.282。选 Full4 的理由是能看全数据、控制更新漂移和成本。相对 ANN 仍有 **5 倍** 的样本访问和步数差。微批内各自计算 Sinkhorn 和归一化统计，累积 50 次也不等价于把 102400 条一起算统计量。[抽样原因和计数验证](../S-HIM-reflex/estimator-fullysnn.md)
+同一个 Go2 B0 @2000 各续 5 轮，Legacy、Full4、FivePass 平均整轮为 9.10、10.44、15.74 秒，辅助更新引起的动作 KL 为 0.145、0.149、0.282。选 Full4 的理由是能看全数据、控制更新漂移和成本。相对 ANN 仍有 **5 倍** 的样本访问和步数差。微批内各自计算 Sinkhorn 和归一化统计，累积 50 次也不等价于把 102400 条一起算统计量。[抽样原因和计数验证](topics/estimator-fullysnn.md)
 
 ### 5.2　Go2 E01 追加 100 轮
 
@@ -308,7 +221,7 @@ c2 的 4 cm 完赛 3/16，作为后续脉冲主线。c4 的 16 cm 有 9/16 到�
 
 种子 1 的 Legacy 从 @2050 的 12/16 掉至 @2100 的 1/16。Full4 的平地 RMSE 在两个终点分别为 0.0341、0.0441 m/s。**本次只支持全量训练可行，尚不能据此判断哪套预算最会爬楼。** 归一化折叠也出现过约 0.08476 动作偏差，改走保留原归一化的 JIT 路径后，128 条输入对照误差为 0。
 
-[E01 实参](go2/e01_aux_budget.md) · [种子 1](../../runs/old1/aux-pilot-d8d2b2a/summary.csv) · [种子 2](../../runs/old1/aux-pilot-d8d2b2a/seed2/evaluation/summary.csv) · [过程诊断](../Go2估计器预算对照_2026-12-12.md)
+[E01 实参](go2/02_ann_alignment/e01_aux_budget.md) · [种子 1](../../runs/_archive/legacy_20261213/aux-pilot-d8d2b2a/summary.csv) · [种子 2](../../runs/_archive/legacy_20261213/aux-pilot-d8d2b2a/seed2/evaluation/summary.csv) · [过程诊断](go2/02_ann_alignment/Go2估计器预算对照_2026-12-12.md)
 
 ### 5.3　训练耗时、显存与回退点
 
@@ -316,9 +229,9 @@ S-HIM 要展开多帧估计器和多个 Actor 微步，反向传播保留中间�
 
 |改动|测量结果|验证和限制|
 |---|---|---|
-|[连续轨迹缓冲](../S-HIM-reflex/training-cost.md)|S-HIM 进程显存 10150→6440 MiB，少 36.6%。独立时段 ANN、单遍 S-HIM、五遍 S-HIM 分别 6.22、10.25、16.70 秒/轮|五轮指标和 232 个断点张量一致。显存下降后，网络更新时间仍较高|
-|[GRSN、LIF 逐点融合](../S-HIM-reflex/operator-fusion.md)，`73c14ce`|固定数据网络更新 12.878→10.565 秒，省 18%。相近负载单轮墙钟 50.10→48.98 秒|Triton 合并逐点计算。保留原网络、全量训练及对照路径。墙钟仅一对可比轮次|
-|[时间融合、CUDA Graph、减少同步](../S-HIM-reflex/cuda-graphs.md)，`eee6704`|固定输入单开时间融合约慢 0.02%，单开图捕获或减少同步分别省 3.55%、23.93%。相对已逐点融合的训练，三项合开网络更新 10.718→7.423 秒，整轮 46.629→44.524 秒，约省 4.5%|仅合并 NLIF 读出的时间循环，GRSN 与反馈 LIF 仍按前后依赖计算。整轮各两次，不能套到服务器预计耗时|
+|[连续轨迹缓冲](topics/training-cost.md)|S-HIM 进程显存 10150→6440 MiB，少 36.6%。独立时段 ANN、单遍 S-HIM、五遍 S-HIM 分别 6.22、10.25、16.70 秒/轮|五轮指标和 232 个断点张量一致。显存下降后，网络更新时间仍较高|
+|[GRSN、LIF 逐点融合](topics/operator-fusion.md)，`73c14ce`|固定数据网络更新 12.878→10.565 秒，省 18%。相近负载单轮墙钟 50.10→48.98 秒|Triton 合并逐点计算。保留原网络、全量训练及对照路径。墙钟仅一对可比轮次|
+|[时间融合、CUDA Graph、减少同步](topics/cuda-graphs.md)，`eee6704`|固定输入单开时间融合约慢 0.02%，单开图捕获或减少同步分别省 3.55%、23.93%。相对已逐点融合的训练，三项合开网络更新 10.718→7.423 秒，整轮 46.629→44.524 秒，约省 4.5%|仅合并 NLIF 读出的时间循环，GRSN 与反馈 LIF 仍按前后依赖计算。整轮各两次，不能套到服务器预计耗时|
 
 CUDA Graph 初版曾覆盖累计梯度，修正后以连续三批输入核对动作、损失、输入及参数梯度等 258 项，最大绝对差 0。五轮后 232 个断点张量相同，321 条导出动作一致。此结论限当时的形状、硬件与版本。若改模型或微批，先关新增三项，再用相同输入逐项开启核验，最后比较完整训练。A5 重算特征与现有图捕获前提冲突，实验组和配对对照都须关掉不兼容路径。
 
@@ -339,7 +252,7 @@ CUDA Graph 初版曾覆盖累计梯度，修正后以连续三批输入核对动
 |碰阶信息能影响多少步|对同一批 20 个前足撞首阶立面事件，只替换含撞击的一帧。ANN/S-HIM 首个撞后观测的关节目标 RMS 变化中位数 0.0406/0.0463 rad，100 ms 时 0.0004/0.0139，120 ms 时都归零|100 ms 仍在六帧窗口内，120 ms 该帧移出。这是输入敏感性，推理延迟须另计|
 |动作方向对吗|同一撞后状态分支执行 20 ms，撞击足更高的事件 ANN 14/20、S-HIM 8/20，中位差 +0.16/−0.30 mm|量级很小，尚未按腿和相位分层。应继续跟踪同足重撞与后续支撑|
 
-[触阶锁定](../../runs/a1-1213-velocity-diagnostics/touch.csv) · [真速度替换](../../runs/a1-1213-velocity-diagnostics/velocity.csv) · [立面碰撞](../../runs/a1-1213-velocity-diagnostics/impact.csv) · [隐变量干预](../../runs/a1-1213-latent-diagnostics/summary.csv)
+[触阶锁定](../../runs/s_him/a1/02_ann_alignment/probes_20261213/20261213_velocity_contact__probe/touch.csv) · [真速度替换](../../runs/s_him/a1/02_ann_alignment/probes_20261213/20261213_velocity_contact__probe/velocity.csv) · [立面碰撞](../../runs/s_him/a1/02_ann_alignment/probes_20261213/20261213_velocity_contact__probe/impact.csv) · [隐变量干预](../../runs/s_him/a1/02_ann_alignment/probes_20261213/20261213_latent_gradients__probe/summary.csv)
 
 ### 6.2　两种估计器的训练差异
 
@@ -356,7 +269,7 @@ CUDA Graph 初版曾覆盖累计梯度，修正后以连续三批输入核对动
 - **关于特征变化**　A1 S-HIM + AMP 末 500 轮，50 次辅助更新前后动作 KL 平均 0.350，500 次缓存特征 PPO 统计均值 0.055，裁剪比例 44.3%。采样和时点不同，不可相加。后续同批记录更新前后 z、原始动作 RMS、关节目标变化与端到端 KL。
 - **关于损失强度**　在同一份 S-HIM 权重、同一批 2048 个窗口上，交换项与速度项在共享层的梯度范数之比，原设置 1.582，只改 mean 为 0.0494，只改温度为 0.0442，两项都改为 0.00138。这是一次离线探针。固定其他量时 mean 将交换项缩到 1/32，权重改成 0.1 无法等价替代。温度改的是预测分布，保留 Sinkhorn ε=0.05 和 3 次迭代。
 
-[梯度明细](../../runs/a1-1213-latent-diagnostics/gradients.csv) · [完整分析](../S-HIM-reflex/ann-alignment-review-20261213/method-design.md) · [原版实现](../../third_party/upstream/HIMLoco/rsl_rl/rsl_rl/modules/him_estimator.py) · [本地移植](../../third_party/MyHIMLoco/rsl_rl/rsl_rl/modules/him_estimator.py)
+[梯度明细](../../runs/s_him/a1/02_ann_alignment/probes_20261213/20261213_latent_gradients__probe/gradients.csv) · [完整分析](go2/02_ann_alignment/ann-alignment-review-20261213/method-design.md) · [原版实现](../../third_party/upstream/HIMLoco/rsl_rl/rsl_rl/modules/him_estimator.py) · [本地移植](../../third_party/MyHIMLoco/rsl_rl/rsl_rl/modules/him_estimator.py)
 
 ### 6.3　论文问题如何收窄
 
@@ -370,100 +283,105 @@ CUDA Graph 初版曾覆盖累计梯度，修正后以连续三批输入核对动
 
 ## 7　AMP 版本与新采集数据
 
-[全局 AMP 管理入口](../../AMP_README.md) · [任务默认值](../amp/tasks.csv) · [动作及权重](../amp/pools.csv) · [历史清单](../amp/history.csv) · [Go2 采集过程](go2/sol-amp-acceptance.md) · [最终选段](go2/go2_supermimic_v1.json)
+[全局 AMP 管理入口](../../AMP_README.md) · [任务默认值](../amp/tasks.csv) · [动作及权重](../amp/pools.csv) · [历史清单](../amp/history.csv) · [Go2 采集过程](go2/01_amp_data/sol-amp-acceptance.md) · [最终选段](go2/01_amp_data/go2_supermimic_v1.json)
 
 |使用阶段|池名|动作与采样|追溯规则|
 |---|---|---|---|
-|A1 五组中两组 AMP|`a1_procedural_stair_omni`|16 段，含楼梯|[A1 参考回放](../../runs/old1/a1-local-20261213-1431/amp16/A1-AMP-16.mp4)。勿套到 L4|
-|早期 Go2 B0、E01|`go2_procedural_omni`|旧 11 段，程序化平地，全向，未含上下楼|[旧 11 段回放](../../runs/old1/a1-local-20261213-1431/go2/amp11/Go2-AMP-11.mp4)。历史缺清单的分支单列|
+|A1 五组中两组 AMP|`a1_procedural_stair_omni`|16 段，含楼梯|[A1 参考回放](../../runs/_archive/legacy_20261213/a1-local-20261213-1431/amp16/A1-AMP-16.mp4)。勿套到 L4|
+|早期 Go2 B0、E01|`go2_procedural_omni`|旧 11 段，程序化平地，全向，未含上下楼|[旧 11 段回放](../../runs/_archive/legacy_20261213/a1-local-20261213-1431/go2/amp11/Go2-AMP-11.mp4)。历史缺清单的分支单列|
 |12-13 默认池及当日 A0～A9 规划|`go2_omni_stairs_v1`|15 段，9 平、3 上、3 下，楼梯 6/8/10 cm，50% / 35% / 15%，移除左右弧线前进|仍为 Go2 任务默认值，旧规划按当日版本保留|
-|12-14 新采集定版，拟用于下一轮|`go2_supermimic_v1`|新 11 段，6 平、3 上、2 下，70% / 20% / 10%，组内等分|[动作文件](../../graduation/rl/amp_motions/go2_supermimic_v1/) · [选段、模型与视频清单](../../runs/sol-go2-amp-20261213-warm/go2_supermimic_v1/manifest.json)。本轮须显式选择，四组一致|
+|12-14 新采集定版，拟用于下一轮|`go2_supermimic_v1`|新 11 段，6 平、3 上、2 下，70% / 20% / 10%，组内等分|[动作文件](../../graduation/rl/amp_motions/go2_supermimic_v1/) · [选段、模型与视频清单](../../runs/s_him/go2/01_amp_data/supermimic_v1/20261214_final_11clips__release/go2_supermimic_v1/manifest.json)。本轮须显式选择，四组一致|
 
 **采集过程。** 用 TrackerLab SuperMimic 逐动作训练，校对 Go2 动力学与控制周期。初期平地长回合失稳，先用直接参考控制检查动作可执行性，再引入参考预热、连续周期目标和稳定步段截取。楼梯加入梯前起步和由近到远的起点课程，筛除连续撞阶、非足部碰撞和越限。F02～F06 部分长回合存在漂移，入库的是筛选过的稳定短段。采集策略跑过六级场景与盲走策略通过十级场景是两个独立结果。
 
 **新池验收。** 6 段平地为慢、中、快三档前进，后退、左右横移。上楼 6/10/14 cm，下楼 6/10 cm。50 Hz，wmp30，足序 FL、FR、RL、RR，每足髋、大腿、小腿。12 个角度、3 个线速度、3 个角速度、12 个关节速度。对照 11 份动作和对应模型摘要。CPU 种子 1 试抽 20 万对得到平地 139979、上楼 40062、下楼 19959。这个比例只管理判别器参考抽样，独立于训练地形比例与 AMP 奖励系数。
 
-**14 cm U03 例外。** 400 个历史断点 × 25 个起始帧共 10000 次试跑，184 次到终点，0 次满足所有全程标准。119 帧候选仅供复盘。最终采用已有 @7750 的第 0～90 帧，共 91 帧，首尾相隔 1.80 秒，四足连续支撑两级，低于原三级要求，右前足最长触壁 20 ms。仅作步态参考。不能写为 14 cm 全程通过，也不能把该记录当成 Go2 E02 已训练。[全量筛选](../../runs/sol-go2-amp-20261213-warm/screen14/summary.json)
+**14 cm U03 例外。** 400 个历史断点 × 25 个起始帧共 10000 次试跑，184 次到终点，0 次满足所有全程标准。119 帧候选仅供复盘。最终采用已有 @7750 的第 0～90 帧，共 91 帧，首尾相隔 1.80 秒，四足连续支撑两级，低于原三级要求，右前足最长触壁 20 ms。仅作步态参考。不能写为 14 cm 全程通过，也不能把该记录当成 Go2 E02 已训练。[全量筛选](../../runs/s_him/go2/01_amp_data/supermimic_v1/20261214_final_11clips__release/screen14/summary.json)
 
 <a id="next"></a>
 
-## 8　下一轮 Go2 如何回答问题
+## 8　下一轮 Go2 实验探索路线（状态：✅ Wave 1 已锁定，交由 Codex 执行）
 
-**状态为计划。** [12-13 的 A0～A9 方案](../S-HIM-reflex/ann-alignment-review-20261213/A0-A9-review.md)和[参数表](../S-HIM-reflex/ann-alignment-review-20261213/A0-A9.csv)保留 15 段版本。根据后续采集结果，建议本轮四组统一显式指定新 11 段 `go2_supermimic_v1`，启动前将最终选择写进本页和四份运行清单。若决定沿用 15 段，保留该选择的记录。新旧池效果需要独立配对验证。把不同池的两组相减无法隔离网络差异。
+> **当前状态**　[Go2 Wave 1 总案](go2/02_ann_alignment/go2_ann_alignment_master_plan.md)的六组 5000 轮已启动，首轮指标均已核验。两台机器部署相同提交 `d25b794`，下一节点为 @100。
 
-**共同条件**　从零开始，不加载权重、教师或优化器。每组 4096 × 100 × 5000，种子 1，统一 PPO 固定 8e-4，AMP 系数 0.75，六帧本体，187 点高程只进特权侧。统一指令、奖励、地形、域随机化和终止。S-HIM 组显式关闭 Actor 层内反馈。R 用 `himloco_go2_b0_reflex_climb`，其余用 `s_him_go2_b0_reflex_climb`。
-
-|首批|交换项温度、归约|全量遍数、更新/轮|估计器学习率、裁剪|要回答的问题|
-|---|---|---|---|---|
-|R，原生 ANN|3，mean|5，20|8e-4，10|这次同条件下 ANN 能走到哪里|
-|A0，S-HIM|0.1，sum|1，4|3e-4，1|沿用 A1 后期 S-HIM 配方，Go2 上还差多少|
-|A6，S-HIM|3，mean|1，4|3e-4，1|相对 A0，只对齐交换损失能改善多少|
-|A9，S-HIM|3，mean|5，20|8e-4，10|相对 A6，联合对齐预算、学习率和裁剪后，还差 R 多少|
-
-**观察节点**　每 250 轮存档。@100 验参数、数值、实际样本条次、优化器步数和梯度裁剪命中率。@1000、2000、3000、5000 固定回放，先 Isaac Lab 后 MuJoCo。保留平地与 6.5 cm 对照，主看 8.5、10 cm 的十级直梯。若四组全为零，原结果保留，补 4、5 cm 和沿口几何对照。初始姿态按 Go2 资产核对。速度、踏深、时限和配对起点沿用第 2 节。A1 成绩不作 Go2 通过门槛。
-
-**验收指标**　报告每组每档 16 个起点的第 1/5/10 级、完赛、超时、侧出、跌倒，给出 R−A0 和 R−A9 的百分点差。记录首次受阻后同足同阶 400 ms 内重撞、800 ms 内新承重及未观察满窗口的数量。平地补速度 RMSE、航向、误触发和动作抖动。记录采样、网络更新和整轮用时，显存按同一进程口径采样。首批看趋势，正式结论至少 3 个配对训练种子，固定 @5000 与未用于调参的测试场景，报告各个种子差值和不确定性。
-
-|如果观察到|下一步实验|需要排除的解释|
-|---|---|---|
-|A6 与 A0 明显分开|A7 只改 mean，A8 只改温度，连同 A0/A6 构成四格。消融 A1 只设交换权重 0.1|损失尺度变化、温度变化或两者交互|
-|A9 明显好于 A6|先做 A4+A6，保留 3e-4、裁剪 1。再单改学习率或裁剪|区分多学几遍与步长变大的收益|
-|怀疑预算、更新漂移或缓存|消融 A2 学习率 1e-4，A3 全量一遍 20 步，A4 全量五遍 20 步，A5 更新后重算特征并保持断梯度|A3 同时改变有效批量。A5 仍不同于 ANN 每小批的更新顺序|
-|R 自身过不了主测阶高|先补低档、直沿与斜沿、初始高度、足端和接触检查|避免把共同任务难度误归给 SNN|
-|A9 稳定落后 R|做第 6 节的编码器 × Actor 交叉对照，复查容量、目标塔、原型归一化、噪声和训练时序|A9 仍保留多处实现差异，不能代表 SNN 性能上限|
+- **Stage 1（核心基线 + ANN 损失与预算对齐）**：在 Go2 B0 5000 轮同条件下，对照原生 `R (ANN+AMP)`、`A0 (原损失 0.1/sum + Full4)`、`A6 (对齐损失 3.0/mean + Full4)`、`A9 (3.0/mean + FivePass20 + 8e-4 + clip10)`，以及可选桥接组 `A4_6 (3.0/mean + FivePass20 + 3e-4 + clip1)` 与无 AMP 对照 `R_noamp`。详见 [A0~A9 方案](go2/02_ann_alignment/ann-alignment-review-20261213/A0-A9-review.md)。
+- **Stage 2（完整基线矩阵）**：补齐 `S-HIM (no AMP)`、`PPO-MLP`、`Small-ANN (~8.1万参数同规模对照，剥离能耗口径争议)` 与 `Go2 FullySNN RMA`。
+- **Stage 3（按 Stage 1 结果分支归因）**：
+  - 若 `A6 / A4_6 / A9` 显著逼近 `R`：拆清 5 遍数据 vs 大步长贡献（或用 `A5` 查特征缓存漂移）；
+  - 若全对齐后仍显著落后 `R`：做 **2×2 交叉归因**（`MLP 估计器 + LIF Actor` vs `GRSN 估计器 + ELU Actor`）锁定瓶颈侧；
+  - 若 `R` 自身在 8.5/10 cm 直角梯也很低：先查 Go2 腿长与地形几何/课程占比（`stairs40`），不误判 SNN。
+- **Stage 4（机制与统计封板）**：在对齐版上对比 `GRSN` vs `普通 LIF` vs `GRU`（验证碰阶 400ms 重撞与 800ms 承重恢复），并对最终定版组补齐 **Seeds 1/2/3 + 32 留出起点 + 28/34 cm 变踏深 + MuJoCo 跨仿真 + 45nm/实测时延**。
 
 <a id="gates"></a>
 
-## 9　开跑前逐项检查，避免重复踩坑
+## 9　开跑前可执行前置门控看板
 
-截至本版，以下均为下轮工作。每项完成后填日期和证据位置。某项未通过，先记录原因，保留失败回执。FullySNN 的跨仿真复核与 Go2 对齐实验分开推进。
-
-- [ ] **先锁定实验身份。** 在[主基线页](go2/e02_main_baselines.md)核对 robot、task、URDF 哈希、12 关节顺序、观测、初始姿态、碰撞体和终止。训练运行目录与权重必须能反查 Go2。确认两机代码版本、环境与本机对应，旧部署目录不代表当前版本。
-- [ ] **确认动作实际加载。** [受管预检](../../graduation/experiments/shim_runs.py)当前只接受任务默认池或旧程序化池，显式新 11 段会被拒绝。先补对应校验，不要为通过检查悄悄回退到默认 15 段。检查四组文件哈希、足序映射、概率、模型版本与 `amp_manifest.json`。原始、入选和留出动作分离。
-- [ ] **确保实验参数能传到训练器。** [受管入口](../../scripts/train_shim.py)尚不能透传全部实验选项。核对实际固定调度、关闭反馈、τ、归约、权重、遍数与累积。命令通过解析后，仍要看 `config_resolved.json` 的 runtime 阶段、模型、优化器和首轮日志。默认命令不能代替 A0。
-- [ ] **独立实现并验收 A9 辅助裁剪。** [估计器更新](../../graduation/experiments/blind.py)当前固定为 1，`--max-grad-norm` 控制 PPO。保持 PPO 不变，确认辅助上限确为 10。用固定输入对照 A6 与原版损失和分数梯度，单列原型参数梯度。核对 A0/A6 每轮 409600 条次、4 步，A9 为 2048000 条次、20 步。
-- [ ] **隔离变体并防止重复。** 同机按实验、方法与 AMP、种子共用父目录锁。A0/A6/A9 同名同种子会冲突。先明确变体标识与独立目录。`--repeat` 不能绕过运行中锁。两机本地磁盘无共享锁，开跑前查两机剩余磁盘、GPU 占用和已完成目录。以机型＋变体＋种子＋起点＋池版本登记唯一任务，记录主机、GPU UUID、运行 ID、进程和日志。断线先查进程、日志是否增长、最新存档与退出码。
-- [ ] **先小规模验收，再正式计数。** 分组做不启动仿真的参数预检及独立短跑，检查损失非有限值、发放率、动作幅值、首轮样本访问、AMP 和存档回读。正式组从零开始。续训另开目录，记录追加轮数和来源哈希。旧 `model_config` 会覆盖温度等参数，宽松续训也须记录变化。
-- [ ] **锁定评测与回退点。** 每档记录沿口截面、阶高、踏深、机身起始高度、指令、航向纠偏、超时、终止版本和起点表。训练异常保留失败日志和末个完整断点。融合或导出异常时用原路径复核同批动作、梯度及保存状态。
-- [x] **补齐历史任务。** 12-14 已核验 [FullySNN 两阶段与 A1 同场回放](#fully)。
-- [x] **复核 FullySNN 平地失稳。** 12-14 完成[两引擎配对复测](a1/fullysnn-native-20261214.md)，保留直接起步、零动作预步、完整窗口和两种沿口。
-- [ ] **明确 FullySNN 基线。** 外部复现先核对论文训练分支、步态发生器、控制频率和速度跟踪任务。若继续改进适配版，单独检查教师对低阶直角的学习、触阶后的抬脚与承重，分别测低速和持续直行。
+| 优先级 | 检查项 | 代码 / 证据落点 | 状态 | 验收方式 |
+|---|---|---|---|---|
+| **P0** | **A9 估计器独立梯度裁剪**（保持 PPO 不变，单独支持 `--aux-max-grad-norm 10.0` + 梯度诊断日志） | [blind.py](../../graduation/experiments/blind.py#L90) · [bench_blind.py](../../scripts/bench_blind.py) · [train_shim.py](../../scripts/train_shim.py) | 已验收（Phase 0） | 单测验证 PPO 裁剪与辅助裁剪解耦 + A6 损失/梯度对照上游 + 三仓同步验收 |
+| **P0** | **受管预检放行 `go2_supermimic_v1` 并打通对齐参数透传与变体锁隔离** | [shim_runs.py](../../graduation/experiments/shim_runs.py) · [train_shim.py](../../scripts/train_shim.py) | ✅ 已完成 | `train_shim.py --dry-run` 规划 Go2 `A6`（`go2_supermimic_v1`）与 `test_shim_runs.py` 通过 |
+| **P0** | **拍板下一轮 Go2 AMP 池与 6 卡排期** | [6卡执行总案](go2/02_ann_alignment/go2_ann_alignment_master_plan.md) · [PROGRESS.md](../PROGRESS.md) | ✅ 已完成 | 已锁定 `go2_supermimic_v1` 与 Wave 1 六组 `R_amp/R_noamp/A0/A6/A4_6/A9` |
+| **P1** | **双机代码与统一目录同构校验** | [AGENTS.md](../../AGENTS.md) 第 6 节 | ⏳ 开跑前核对 | 确认 `ncrc3090` / `ncrc3090ti` 同步最新 commit 并写入标准 `runs/` 路径 |
+| **P1** | **小规模冒烟验收（64 envs × 32 steps × 2 iters）** | 各组 `config_resolved.json` & `amp_manifest.json` | ⏳ 开跑前执行 | 核对实际 `τ`、归约、样本访问数、梯度裁剪率、原型熵与 AMP 哈希 |
+| **P2** | **历史 A1 FullySNN 两阶段补验与跨引擎诊断** | [fullysnn-native-20261214.md](a1/fullysnn-native-20261214.md) | ✅ 已完成 | 已定位 Isaac Lab vs MuJoCo 起步差与 5 cm 直沿退化，标注为项目适配版 |
 
 <a id="log"></a>
 
-## 10　后续更新方法
+## 10　阶段里程碑记录（2026-12-14 起精简汇总）
 
-每次启动、暂停、恢复、评测、否定一个假设或更换数据池时追加一条。先更新页首“当前实验决策”和清单，再追加证据。[12-13 盘点](inventory.md)的 675 份权重中，673 份在新目录以软链接索引，2 份机型未知。不能按链接数累计训练次数，也不要删除链接指向的旧目录。旧判断有误时保留原日期，写清被哪条新证据修正。结果明细存 `runs/s_him/<机型>/<实验>/<方法与AMP>/<种子>/<运行ID>/`，本页只留长期有用的数字和证据链接。仓库内导航用相对路径，跨机记录使用主机与归档位置。
+> 每次启动、停训、出结果或定版后：① 同步更新 [docs/PROGRESS.md](../PROGRESS.md)；② 运行 `python3 scripts/index_runs.py`；③ 在下方按**阶段里程碑**精炼更新（逐 30 分钟流水不再堆入正文，原始数据见对应 `runs/` 目录）。
 
-### 2026-12-14　首次合并历史记录
+### 10.1 目录重构、权重瘦身与 A1 / FullySNN 闭环（12-14）
+- **管理重构**：早期考古详表拆至 [history_archive.md](history_archive.md)；建立全局总看板 [docs/PROGRESS.md](../PROGRESS.md) 与 6 类镜像结构；冗余权重瘦身释放 **15.71 GB**（`19.2 GB → 3.4 GB`，台账见 `runs/_archive/maintenance/pruned_20261214.json`）。
+- **A1 & FullySNN**：A1 E02 FullySNN-RMA 补齐双引擎诊断（[fullysnn-native-20261214.md](a1/fullysnn-native-20261214.md)，保留为项目适配版）；Go2 公开 FullySNN-RMA 复现方案已定稿（[fullysnn-reproduction.md](go2/03_baselines/fullysnn-reproduction.md)），待 ANN 对齐完成后启动。
 
-- **完成**　核对 A1 五个最终权重、逐回合结果、旧批次机型与训练预算，区分 Go2 两套 11 段和默认 15 段，整理缺失项。
-- **核查发现**　同含 @5000 的 L4_v2 和 A1 E02 使用不同输入历史。A1 的四足承重和完赛指标可以不一致。迁移后的权重、视频与评测链接已在两个机型导航页修复。
-- **待办**　优先处理第 9 节的机型、数据池、参数、裁剪和任务隔离，再决定正式开跑。未修改训练配置，未发起新训练。
+### 10.2 Go2 Wave 1（B0 奖励底盘）停训复盘（12-14 03:03–11:36）
+- **代码锁定**：`d25b794`（S-HIM `91fdb31`），完成 `--aux-max-grad-norm` 与 AMP 清单对齐（`f8a904a6...`），6 组（`R_amp / R_noamp / A0 / A6 / A4_6 / A9`）并行推进。
+- **核心发现与全组停训**：`@3000` 原生步态诊断发现 B0 奖励下 `R_amp` 与 `R_noamp` 均出现 **24%–30% 四足腾空**、**0.89–0.95 前腿同相小跳**（[ann_gait_at3000](../../runs/s_him/go2/05_eval_diagnostics/ann_gait_at3000/)）；随后全组停训并原位回传断点（`R_amp@3250`, `R_noamp@3750`, `A0/A6@2250`, `A4_6/A9@1750`），转入奖励根因排查。
 
-### 2026-12-14　A1 E02 / FullySNN RMA / 种子 1 / 完成并补验
+### 10.3 Go2 奖励快筛（`reward_screen_v2 @1000`）一锤定音（12-14 12:30–15:48）
+- **代码锁定**：`43db42c`（S-HIM `c9a1f4b`），新增地形自适应弱对角协调奖励 `diagonal_trot` 与上游原版底盘配置，6 槽 ANN（R1–R6）完成 1000 轮快筛与 480 回合原生评测（[summary.md](../../runs/s_him/go2/05_eval_diagnostics/reward_screen_v2/summary.md) · [analysis.md](go2/02_ann_alignment/reward_screen_v2/analysis.md)）。
+- **结论**：
+  - **正式淘汰 B0 底盘**（R2/R3/R4/R6 全部存在 10%–23% 四足小跳或 `0.3 m/s` 低速站死 `0.000 m/s`）；
+  - **全面切回上游 HIMLoco 原版底盘**：R5（`upstream_diag` + AMP）通过 **9/10**（`0.000%` 腾空、对角相关 `0.82/0.76`、低速 `0.325 m/s`），R1（纯 `upstream` 无 AMP）通过 **7/10**（`0.000%` 腾空、抬脚 `10.4 cm`）；唯 1000 轮时全部 6 组直角楼梯仍为 `0/16`。
 
-- **修正**　先前的第 2781 轮仅为中途快照。已核实 3750 轮策略与 1250 轮适应均完成。记录见[第 2.5 节](#fully)。
-- **结论**　原协议平地未通过，未形成有效触阶样本。补充高度与偏航敏感性检查，保持原五组结果和 Go2 配置不变。
+### 10.4 Go2 上游底盘终审（`upstream_confirm_v1` C1–C4）与下一步（12-14 16:20–22:20）
+- **执行**：`8d7e2b0`（S-HIM `ca5b7e0`），C1/C2 由 R5/R1 `@1000` 续训至 `@3000`，C3（纯 `upstream` + AMP）与 C4（S-HIM，后迁至本机 `5060 Ti` 提速 2.6× 至 ~16 s/轮）从零训 3000 轮（[终审计划](go2/02_ann_alignment/go2_upstream_stair_confirm_plan.md)）。
+- **核心结果**（[summary.md](../../runs/s_him/go2/05_eval_diagnostics/upstream_confirm_v1/summary.md)）：
+  - **C1 `@3000`**：平地步态已达教科书级标准 Trot（`0.000%` 腾空、`-0.455/-0.483` 前腿反相、`0.931/0.938` 对角相关、对角差 `0.032/0.004`、`2.28/2.51 Hz`），6.5 cm 直梯刚破零（首阶 `4/16`，完赛 `2/16`）；
+  - **C1 vs C3 `@2000`**：实锤 `diagonal_trot` 决定性作用（对角相关 `0.91–0.94` vs `0.63–0.77`，对角差 `0.06` vs `0.33`）；
+  - **问题与下一步**：平地步态已彻底解决，但 6.5/8.5 cm 直梯仍易顶死不动；转入 [upstream_stair_ablation_v1](go2/02_ann_alignment/go2_upstream_stair_ablation_v1_plan.md)（S1–S4 四卡逐层消融：对齐原版 PPO `lr=1e-3 / entropy=0.01 / adaptive KL=0.01`、`diagonal_trot=0.2`、`stumble=-0.5`、地形自适应 `lin_vel_z`）。
 
-### 2026-12-14　A1 E02 / FullySNN RMA / 种子 1 / 原生复测
+<!-- upstream_confirm_v1_begin -->
+#### Go2 上游奖励终审巡检 · 12-14 22:29（北京时间）
 
-- **修正**　原 MuJoCo 全摔不能外推到 Isaac Lab。两阶段最终权重推理一致，原生低阶斜面能过，直角失败在特权教师上也出现。
-- **证据**　[第 2.6 节明细](a1/fullysnn-native-20261214.md)与[原始评测回执](../../runs/a1-fullysnn-20261214/native/)。原生混合场仅用完成的 256 环境回执。未改训练配置、权重或 Go2 排期。
+|组别|节点与卡位|轮次|状态|总奖励/步|任务奖励/步|AMP/秒|地形均级|GPU 利用率|显存 MiB|
+|---|---|---:|---|---:|---:|---:|---:|---:|---:|
+|C1|ncrc4090 GPU 1|3000|已完成|0.0276|0.0196|0.4010|4.4602|0|—|
+|C2|ncrc4090 GPU 1|3000|已完成|0.0177|0.0177|0.0000|4.7434|0|—|
+|C3|ncrc3090ti GPU 0|2331|训练中|0.0257|0.0180|0.3883|4.1394|48|9103|
+|C4|本机 RTX 5060 Ti|1115|训练中|0.0232|0.0154|0.3928|3.3296|92|6456|
+
+C4 最近轮速度损失 0.0775，交换损失 0.6852，估计器梯度均值／最大值 0.9388／2.0155。
+<!-- upstream_confirm_v1_end -->
+
+### 10.5 Go2 上游爬楼消融（`upstream_stair_ablation_v1 @5000`）定版与共性瓶颈建档（12-15）
+- **@5000 地形递进实锤**：`S1 → S2 → S3 → S4` 上楼均级严格单调提升（`3.83 → 4.27 → 4.87 → 5.20`，≥7 级占比 `3.3% → 7.4% → 15.3% → 22.1%`，翻 **6.6 倍**）；**S4 `@5000`** 兼顾优雅对角步态与 `1.0 m/s` 爬 20 cm 高梯，正式锁定为 **Go2 ANN + AMP 主基线**。
+- **S0 刷分陷阱**：S0（无 AMP）上楼均级 `6.28` 最高，但靠严重髋外翻低趴怪姿刷分，实测泛化与可部署性均不如 S4。
+- **已建档的 ANN & S-HIM 共性瓶颈（论文核心故事线）**：
+  1. **高速爬楼退化**：S4 在 `1.0 m/s` 可上 20 cm，但 `1.2 / 2.0 m/s` 反而退化（楼梯高速样本稀疏 + 中低速 AMP 参考 + 步幅超踏深）；
+  2. **几何相位死锁**：14 cm 固定起点前腿对称顶死静力平衡不动，换 16 cm 反而能上（纯本体盲走的典型共性瓶颈 → 引出“遇阻主动收腿恢复”改进方向）；
+  3. **卡腿恢复慢 & 落地缓冲偶发失稳**（S2 `1.0 m/s` 落地后腿后伸摔倒）；
+- **下一步**：先通过 [go2_shim_align_s4_plan.md](go2/02_ann_alignment/go2_shim_align_s4_plan.md)（H1 / H2 / H3）让 S-HIM 对齐 S4-ANN，并用 `--suite extended` 画出速度×阶高可行域，再定向攻关共性瓶颈。
 
 ### 追加模板
 
-复制以下区块到文末。未测项写“未测”，计划写“计划”，未确认的运行写“最后核实于某时”。
-
 ```markdown
-### YYYY-MM-DD HH:mm　机型 / 实验编号 / 变体 / 种子 / 状态
+### YYYY-MM-DD HH:mm　机型 / 类别(01~06) / 专题 / run_id / 状态
 
-- 问题与对照　这次只想回答什么，和哪条记录比较，哪些变量一起变了
-- 运行身份　总仓提交与本地差异、任务、资产与关节顺序、主机、GPU UUID、环境、运行 ID
-- 起点与预算　从零或父断点路径与 SHA-256、追加轮数、环境数 × 步数、估计器条次与步数、PPO 和 AMP 更新
-- 实际参数　命令、运行时快照、参考池与清单哈希、采样概率、终止和评测协议版本
-- 进度与异常　开始和最后核实时间、最后有效轮次、秒/轮、峰值显存、异常、处理、停止条件、退出码
-- 结果　固定轮次、训练种子、各阶高分母与 1/5/10 级和完赛数、失败类型、平地误差、重撞、承重、能耗口径
-- 证据　日志、断点及哈希、回放、逐回合表、统计脚本版本、回退点
-- 决定　支持或否定了什么、哪些仍未知、修正哪条旧记录、下一步和触发条件
+- 实验目的与对照　本次只回答什么问题，相对哪个基线改了哪些变量（与 manifest.json 的 purpose 一致）
+- 运行身份　总仓 commit、任务名、主机与 GPU UUID、标准目录 `runs/s_him/<robot>/<category>/<topic>/<run_id>/`
+- 起点与配方　从零或父断点 SHA-256、轮数、AMP 池版本及 `amp_manifest.json` 哈希、估计器预算与裁剪
+- 关键结果　固定轮次、各阶高 1/5/10 级与完赛数、失败类型、平地速度 RMSE、400ms 重撞与能耗口径
+- 证据与结论　权重 SHA-256、评测路径、支持/否定了哪条假设（H1~H7）、下一步动作
 ```

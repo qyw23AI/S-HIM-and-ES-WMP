@@ -1,0 +1,244 @@
+{
+  "queries": [
+    {
+      "platform": "Zotero 本地 HTTP",
+      "query": "分类、SNN 标签、GRSN、Hybrid Internal Model、spiking locomotion",
+      "result": "直连接口未运行，改用本地研究适配器。"
+    },
+    {
+      "platform": "paper-search arXiv",
+      "query": "GRSN spiking reinforcement",
+      "result": "首批三条均不匹配，不用作依据。"
+    },
+    {
+      "platform": "SearchTools 研究适配器",
+      "query": "GRSN、Hybrid Internal Model、Learning Quadrupedal Locomotion over Challenging Terrain",
+      "result": "取回三篇附件，按哈希与 arXiv 版本消重。"
+    },
+    {
+      "platform": "web",
+      "query": "GRSN gated recurrent spiking、HIMLoco、phase dependent stumbling Schillings、spiking quadruped locomotion GRU LIF；定向核对 arXiv 论文和原始代码。",
+      "result": "使用方法对应的原文，另核对连续网络恢复与人类绊碰工作，仅作机制与测量依据。非系统综述。"
+    }
+  ],
+  "imported": [],
+  "date": "2026-12-13",
+  "read_log": [
+    {
+      "source_id": "D",
+      "method": [
+        "本报告一至三",
+        "graduation/experiments/blind.py 的 update_shim_estimator、PPO 缓存分支",
+        "graduation/methods/s_him/policy.py 的 actor_input、auxiliary_loss"
+      ],
+      "read_level": "fulltext",
+      "limits": "单训练种子。现有 A1 旧机身接触映射漏判。",
+      "version": "训练版本 d8d2b2a，回放 2026-12-13"
+    },
+    {
+      "source_id": "H",
+      "method": [
+        "§3.1 图2，§3.2–3.3，PDF 第4–6页",
+        "PDF 第8页仿真消融"
+      ],
+      "read_level": "fulltext",
+      "limits": "支持交替训练和历史表征。ANN 温度及归约取本地实现，未将原论文成绩作为本仓上限。",
+      "version": "arXiv:2312.11460v3，ICLR 2024",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "sha": "966785d9bc92f577cc743a5d13fd253c10dbb5e0f3dbb0adbc77fd1f7df2952b"
+    },
+    {
+      "source_id": "G",
+      "method": [
+        "§3.2，§4.3 式16–18",
+        "表3，PDF 第7页"
+      ],
+      "read_level": "fulltext",
+      "limits": "表3的 Pendulum-P 和 SMAC-8m 不提供四足爬楼证据。原文与代码的门输入索引需区分。",
+      "version": "arXiv:2404.15597v1，正式版 DOI 10.1609/aaai.v39i2.32139",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "sha": "91373eb95836dffb099f1652faa098f1f18f61e5f06bbfee2e58625ebb4042d0"
+    },
+    {
+      "source_id": "L",
+      "method": [
+        "图3、5、6，PDF 第4、10–12页"
+      ],
+      "read_level": "fulltext",
+      "limits": "TCN 和不同机器人，只支持连续控制也会出现恢复行为。",
+      "version": "arXiv:2010.11251v1，DOI 10.1126/scirobotics.abc5986",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "sha": "07c5607c708ffe0b33e9c02792c699b7084895bac0e296c6895e31b18da83af3"
+    },
+    {
+      "source_id": "R",
+      "method": [
+        "§2.3，式5–8，PDF 第3页"
+      ],
+      "read_level": "fulltext",
+      "limits": "更新门的来源，未验证四足任务。",
+      "version": "arXiv:1406.1078"
+    },
+    {
+      "source_id": "N",
+      "method": [
+        "第2093页，按摆动期扰动的实验和策略",
+        "全文入口 https://www.cs.cmu.edu/~cga/legs/stumbling.pdf"
+      ],
+      "read_level": "fulltext",
+      "limits": "相位分层的启发，不能用人体实验支持特定四足控制架构。",
+      "version": "J Neurophysiol 83, 2093–2102, 2000"
+    }
+  ],
+  "sources": [
+    {
+      "id": "D",
+      "title": "A1 第 5000 轮训练、实现与本次闭环诊断",
+      "identifier": "../../../runs/old1/a1-progress-20261213-1415/replay/summary.csv",
+      "version": "训练版本 d8d2b2a，回放 2026-12-13",
+      "read_level": "fulltext",
+      "anchors": [
+        "本报告一至三",
+        "graduation/experiments/blind.py 的 update_shim_estimator、PPO 缓存分支",
+        "graduation/methods/s_him/policy.py 的 actor_input、auxiliary_loss"
+      ],
+      "code": "本地 5 组权重，未重新训练",
+      "limit": "单训练种子。现有 A1 旧机身接触映射漏判。"
+    },
+    {
+      "id": "H",
+      "title": "Long 等，Hybrid Internal Model: Learning Agile Legged Locomotion with Simulated Robot Response",
+      "identifier": "https://arxiv.org/pdf/2312.11460",
+      "version": "arXiv:2312.11460v3，ICLR 2024",
+      "read_level": "fulltext",
+      "anchors": [
+        "§3.1 图2，§3.2–3.3，PDF 第4–6页",
+        "PDF 第8页仿真消融"
+      ],
+      "code": "https://github.com/InternRobotics/HIMLoco/tree/ef289acaa62795009363b7b819c9186690630441 ，CC BY-NC-SA 4.0，原环境 Isaac Gym Preview 4，本次用本地 Isaac Lab 移植训练的权重",
+      "limit": "支持交替训练和历史表征。ANN 温度及归约取本地实现，未将原论文成绩作为本仓上限。",
+      "pdf_sha256": "966785d9bc92f577cc743a5d13fd253c10dbb5e0f3dbb0adbc77fd1f7df2952b",
+      "local_pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "id": "G",
+      "title": "Qin 等，GRSN: Gated Recurrent Spiking Neurons for POMDPs and MARL",
+      "identifier": "https://arxiv.org/html/2404.15597v1",
+      "version": "arXiv:2404.15597v1，正式版 DOI 10.1609/aaai.v39i2.32139",
+      "read_level": "fulltext",
+      "anchors": [
+        "§3.2，§4.3 式16–18",
+        "表3，PDF 第7页"
+      ],
+      "code": "https://github.com/StillWolf/GRSN-SNN/tree/2ca2624a9533145fdc9e9080b39d2e7d8d8ce896 ，MIT，作者 GRSNCell 由上一拍同层脉冲驱动门。未使用作者权重。",
+      "limit": "表3的 Pendulum-P 和 SMAC-8m 不提供四足爬楼证据。原文与代码的门输入索引需区分。",
+      "pdf_sha256": "91373eb95836dffb099f1652faa098f1f18f61e5f06bbfee2e58625ebb4042d0",
+      "local_pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "id": "L",
+      "title": "Lee 等，Learning quadrupedal locomotion over challenging terrain",
+      "identifier": "https://arxiv.org/pdf/2010.11251",
+      "version": "arXiv:2010.11251v1，DOI 10.1126/scirobotics.abc5986",
+      "read_level": "fulltext",
+      "anchors": [
+        "图3、5、6，PDF 第4、10–12页"
+      ],
+      "code": "本次只引用论文实验，无代码迁移",
+      "limit": "TCN 和不同机器人，只支持连续控制也会出现恢复行为。",
+      "pdf_sha256": "07c5607c708ffe0b33e9c02792c699b7084895bac0e296c6895e31b18da83af3",
+      "local_pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ]
+    },
+    {
+      "id": "R",
+      "title": "Cho 等，Learning Phrase Representations using RNN Encoder–Decoder for Statistical Machine Translation",
+      "identifier": "https://arxiv.org/pdf/1406.1078",
+      "version": "arXiv:1406.1078",
+      "read_level": "fulltext",
+      "anchors": [
+        "§2.3，式5–8，PDF 第3页"
+      ],
+      "code": "本次只核对 GRU 方程，无代码迁移",
+      "limit": "更新门的来源，未验证四足任务。"
+    },
+    {
+      "id": "N",
+      "title": "Schillings 等，Muscular Responses and Movement Strategies During Stumbling Over Obstacles",
+      "identifier": "https://doi.org/10.1152/jn.2000.83.4.2093",
+      "version": "J Neurophysiol 83, 2093–2102, 2000",
+      "read_level": "fulltext",
+      "anchors": [
+        "第2093页，按摆动期扰动的实验和策略",
+        "全文入口 https://www.cs.cmu.edu/~cga/legs/stumbling.pdf"
+      ],
+      "code": "人体运动实验，无代码迁移",
+      "limit": "相位分层的启发，不能用人体实验支持特定四足控制架构。"
+    }
+  ]
+}

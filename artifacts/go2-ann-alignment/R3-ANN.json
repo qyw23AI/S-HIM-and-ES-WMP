@@ -1,0 +1,770 @@
+[
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.08,
+  "start": 0,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.39593979564572,
+  "first_clear_step": [
+   null,
+   172,
+   null,
+   null
+  ],
+  "max_feet_over_first": 1,
+  "first_riser_contact_steps": 416,
+  "approach_clearance_p95_m": [
+   0.0445992648601532,
+   0.06808269023895264,
+   0.048392511904239655,
+   0.03590287268161774
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.08,
+  "start": 1,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.365065930634158,
+  "first_clear_step": [
+   null,
+   180,
+   null,
+   null
+  ],
+  "max_feet_over_first": 1,
+  "first_riser_contact_steps": 420,
+  "approach_clearance_p95_m": [
+   0.044651493430137634,
+   0.06774617731571198,
+   0.048469483852386475,
+   0.03585236892104149
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.08,
+  "start": 2,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3848349561794193,
+  "first_clear_step": [
+   null,
+   135,
+   null,
+   null
+  ],
+  "max_feet_over_first": 1,
+  "first_riser_contact_steps": 424,
+  "approach_clearance_p95_m": [
+   0.04453782662749291,
+   0.06871987283229829,
+   0.04854710698127747,
+   0.03583022952079773
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.08,
+  "start": 3,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3924865591340174,
+  "first_clear_step": [
+   null,
+   135,
+   null,
+   null
+  ],
+  "max_feet_over_first": 1,
+  "first_riser_contact_steps": 437,
+  "approach_clearance_p95_m": [
+   0.04459391087293625,
+   0.0682403102517128,
+   0.04851955398917198,
+   0.035767204314470294
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.08,
+  "start": 4,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3755359626186168,
+  "first_clear_step": [
+   null,
+   171,
+   null,
+   null
+  ],
+  "max_feet_over_first": 1,
+  "first_riser_contact_steps": 440,
+  "approach_clearance_p95_m": [
+   0.044466177374124526,
+   0.06789691746234894,
+   0.048197314888238904,
+   0.03574545718729496
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.08,
+  "start": 5,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3999093781263987,
+  "first_clear_step": [
+   null,
+   168,
+   null,
+   null
+  ],
+  "max_feet_over_first": 1,
+  "first_riser_contact_steps": 421,
+  "approach_clearance_p95_m": [
+   0.04450753331184387,
+   0.06784596107900143,
+   0.04822590760886669,
+   0.035671334713697433
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.08,
+  "start": 6,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3991840708732342,
+  "first_clear_step": [
+   null,
+   208,
+   null,
+   null
+  ],
+  "max_feet_over_first": 1,
+  "first_riser_contact_steps": 426,
+  "approach_clearance_p95_m": [
+   0.04436556436121464,
+   0.06779264658689499,
+   0.04789255931973457,
+   0.03559412341564894
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.08,
+  "start": 7,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3889614792045735,
+  "first_clear_step": [
+   null,
+   169,
+   null,
+   null
+  ],
+  "max_feet_over_first": 1,
+  "first_riser_contact_steps": 428,
+  "approach_clearance_p95_m": [
+   0.04453633427619934,
+   0.06790583729743957,
+   0.04827461987733841,
+   0.03570328578352928
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.08,
+  "start": 8,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3905732808449915,
+  "first_clear_step": [
+   null,
+   161,
+   null,
+   null
+  ],
+  "max_feet_over_first": 1,
+  "first_riser_contact_steps": 430,
+  "approach_clearance_p95_m": [
+   0.04453027360141277,
+   0.06798265874385834,
+   0.048287405818700786,
+   0.03582098130136728
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.08,
+  "start": 9,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3857767552873506,
+  "first_clear_step": [
+   null,
+   166,
+   null,
+   null
+  ],
+  "max_feet_over_first": 1,
+  "first_riser_contact_steps": 495,
+  "approach_clearance_p95_m": [
+   0.044416599348187445,
+   0.0679657056927681,
+   0.04832333289086819,
+   0.03574693463742733
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.08,
+  "start": 10,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 4.602294847956471,
+  "first_clear_step": [
+   125,
+   123,
+   203,
+   205
+  ],
+  "max_feet_over_first": 4,
+  "first_riser_contact_steps": 2,
+  "approach_clearance_p95_m": [
+   0.04446761682629585,
+   0.06815330944955349,
+   0.048469814285635945,
+   0.03574700728058815
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.08,
+  "start": 11,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3950121406051121,
+  "first_clear_step": [
+   null,
+   165,
+   null,
+   null
+  ],
+  "max_feet_over_first": 1,
+  "first_riser_contact_steps": 433,
+  "approach_clearance_p95_m": [
+   0.044435689225792885,
+   0.06774351932108402,
+   0.048388296738266945,
+   0.03555269259959459
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.08,
+  "start": 12,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3838435582299273,
+  "first_clear_step": [
+   null,
+   164,
+   null,
+   null
+  ],
+  "max_feet_over_first": 1,
+  "first_riser_contact_steps": 438,
+  "approach_clearance_p95_m": [
+   0.044371356070041654,
+   0.06779349446296692,
+   0.047932489216327666,
+   0.03560744151473045
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.08,
+  "start": 13,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3959359276114238,
+  "first_clear_step": [
+   null,
+   196,
+   null,
+   null
+  ],
+  "max_feet_over_first": 1,
+  "first_riser_contact_steps": 470,
+  "approach_clearance_p95_m": [
+   0.04446914866566658,
+   0.06776613444089889,
+   0.0481609508395195,
+   0.03562980312854051
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.08,
+  "start": 14,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3940814606787961,
+  "first_clear_step": [
+   null,
+   149,
+   null,
+   null
+  ],
+  "max_feet_over_first": 1,
+  "first_riser_contact_steps": 433,
+  "approach_clearance_p95_m": [
+   0.044415407627820966,
+   0.06782546788454055,
+   0.048122239112854,
+   0.035685347765684126
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.08,
+  "start": 15,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3912092723988652,
+  "first_clear_step": [
+   null,
+   149,
+   null,
+   null
+  ],
+  "max_feet_over_first": 1,
+  "first_riser_contact_steps": 430,
+  "approach_clearance_p95_m": [
+   0.04447874575853348,
+   0.06778609156608581,
+   0.04817718788981438,
+   0.03564152047038078
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.12,
+  "start": 0,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3669581532108241,
+  "first_clear_step": [
+   null,
+   null,
+   null,
+   null
+  ],
+  "max_feet_over_first": 0,
+  "first_riser_contact_steps": 402,
+  "approach_clearance_p95_m": [
+   0.04136477410793302,
+   0.06822392866015434,
+   0.04498585984110831,
+   0.03123954385519024
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.12,
+  "start": 1,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.352414250408622,
+  "first_clear_step": [
+   null,
+   null,
+   null,
+   null
+  ],
+  "max_feet_over_first": 0,
+  "first_riser_contact_steps": 405,
+  "approach_clearance_p95_m": [
+   0.04189026243984695,
+   0.06770359575748443,
+   0.04639468044042585,
+   0.03266897536814211
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.12,
+  "start": 2,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3626471273017675,
+  "first_clear_step": [
+   null,
+   319,
+   null,
+   null
+  ],
+  "max_feet_over_first": 1,
+  "first_riser_contact_steps": 420,
+  "approach_clearance_p95_m": [
+   0.04365822821855544,
+   0.06803981326520443,
+   0.047511985152959825,
+   0.033707562461495394
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.12,
+  "start": 3,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3667957988384867,
+  "first_clear_step": [
+   null,
+   317,
+   null,
+   null
+  ],
+  "max_feet_over_first": 1,
+  "first_riser_contact_steps": 440,
+  "approach_clearance_p95_m": [
+   0.043763492256402955,
+   0.06808545477688312,
+   0.04727091602981091,
+   0.033594681508839125
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.12,
+  "start": 4,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3624860927783926,
+  "first_clear_step": [
+   null,
+   270,
+   null,
+   null
+  ],
+  "max_feet_over_first": 1,
+  "first_riser_contact_steps": 441,
+  "approach_clearance_p95_m": [
+   0.044190917164087296,
+   0.06801123917102814,
+   0.047236492857337,
+   0.03501266613602638
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.12,
+  "start": 5,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3586350776650367,
+  "first_clear_step": [
+   null,
+   null,
+   null,
+   null
+  ],
+  "max_feet_over_first": 0,
+  "first_riser_contact_steps": 418,
+  "approach_clearance_p95_m": [
+   0.042486459016799906,
+   0.07043261229991912,
+   0.04322793781757353,
+   0.02845031097531318
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.12,
+  "start": 6,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3472532965901907,
+  "first_clear_step": [
+   null,
+   261,
+   null,
+   null
+  ],
+  "max_feet_over_first": 1,
+  "first_riser_contact_steps": 414,
+  "approach_clearance_p95_m": [
+   0.044290272146463396,
+   0.06782546788454055,
+   0.04737347066402435,
+   0.03542102687060833
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.12,
+  "start": 7,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3533051226696218,
+  "first_clear_step": [
+   null,
+   310,
+   null,
+   null
+  ],
+  "max_feet_over_first": 1,
+  "first_riser_contact_steps": 403,
+  "approach_clearance_p95_m": [
+   0.04438796453177929,
+   0.06817924976348877,
+   0.04719444364309311,
+   0.03414898179471493
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.12,
+  "start": 8,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.355153578058955,
+  "first_clear_step": [
+   null,
+   null,
+   null,
+   null
+  ],
+  "max_feet_over_first": 0,
+  "first_riser_contact_steps": 448,
+  "approach_clearance_p95_m": [
+   0.039113282412290555,
+   0.06719869375228879,
+   0.04460573047399518,
+   0.032446949928998936
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.12,
+  "start": 9,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3579009864239258,
+  "first_clear_step": [
+   null,
+   null,
+   null,
+   null
+  ],
+  "max_feet_over_first": 0,
+  "first_riser_contact_steps": 392,
+  "approach_clearance_p95_m": [
+   0.033686261996626846,
+   0.0669598001986742,
+   0.04365411959588527,
+   0.028886883705854408
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.12,
+  "start": 10,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3626630504928945,
+  "first_clear_step": [
+   null,
+   null,
+   null,
+   null
+  ],
+  "max_feet_over_first": 0,
+  "first_riser_contact_steps": 422,
+  "approach_clearance_p95_m": [
+   0.038285949267446974,
+   0.06825419403612613,
+   0.043788983300328245,
+   0.0282767841592431
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.12,
+  "start": 11,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3663209471470563,
+  "first_clear_step": [
+   null,
+   351,
+   null,
+   null
+  ],
+  "max_feet_over_first": 1,
+  "first_riser_contact_steps": 451,
+  "approach_clearance_p95_m": [
+   0.041270900890231145,
+   0.06823352575302125,
+   0.047135061025619505,
+   0.032504992187023164
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.12,
+  "start": 12,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3583377032289974,
+  "first_clear_step": [
+   null,
+   null,
+   null,
+   null
+  ],
+  "max_feet_over_first": 0,
+  "first_riser_contact_steps": 436,
+  "approach_clearance_p95_m": [
+   0.035599998012185066,
+   0.06779179871082305,
+   0.04141045399010179,
+   0.02774339430034158
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.12,
+  "start": 13,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3461125495557071,
+  "first_clear_step": [
+   null,
+   344,
+   null,
+   null
+  ],
+  "max_feet_over_first": 1,
+  "first_riser_contact_steps": 381,
+  "approach_clearance_p95_m": [
+   0.04327231645584105,
+   0.06904806196689604,
+   0.04713113009929657,
+   0.0333417072892189
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.12,
+  "start": 14,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3629507271373933,
+  "first_clear_step": [
+   null,
+   296,
+   null,
+   null
+  ],
+  "max_feet_over_first": 1,
+  "first_riser_contact_steps": 469,
+  "approach_clearance_p95_m": [
+   0.0439627043902874,
+   0.06690805628895759,
+   0.04708798602223396,
+   0.03402011916041373
+  ]
+ },
+ {
+  "policy": "R3-ANN",
+  "iteration": 2000,
+  "path": "runs/s-him-long/b0_round/ANN_B0_stairs40/model_002000.pt",
+  "height": 0.12,
+  "start": 15,
+  "steps": 800,
+  "outcome": "timeout",
+  "max_x": 1.3547252142412984,
+  "first_clear_step": [
+   null,
+   null,
+   null,
+   null
+  ],
+  "max_feet_over_first": 0,
+  "first_riser_contact_steps": 444,
+  "approach_clearance_p95_m": [
+   0.0359796561300754,
+   0.06437958553433414,
+   0.04298852905631063,
+   0.02859583776444196
+  ]
+ }
+]

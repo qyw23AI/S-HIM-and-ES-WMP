@@ -93,3 +93,56 @@ Read [AMP_README.md](AMP_README.md) before selecting references or changing a ta
 Only byte-identical files may share storage within a repository. Write through a temporary file and atomically replace a single path. Never truncate a linked motion in place. Preserve independent deployment, review similar clips manually and refresh the task and asset tables after changes. Check the loader, probabilities and manifest before launching a long run.
 
 总仓统一管理入口见 [AMP_README.md](AMP_README.md)。运行 scripts/amp_catalog.py 与 scripts/amp_tasks.py 更新索引。独立仓只保留本方法的英文索引，禁止复制全局表。
+
+---
+
+## 6. 实验输出目录分层、文档归位、权重瘦身与进度同步铁律
+
+本节适用于总仓（`/home/qyw/Graduation project`）及所有远程训练服务器（`ncrc3090`、`ncrc3090ti` 等）。所有 AI Agent（Antigravity、Codex、Claude Code）在启动训练、AMP 采集、独立评测、诊断或整理结果时**必须自动遵守**：
+
+### 1) 本地与远程完全同构的 `runs/` 五级分层
+- **`runs/` 根目录严格封口**：只允许存在 `s_him/`、`es_wmp/`、`es_parkour/`、`_archive/`、`INDEX.md` 与隐藏目录 `.cache/`。**严禁在 `runs/` 根目录直接新建任何实验目录、诊断目录、压缩包或维护 JSON**。
+- 所有新运行与远程回传产物一律落入标准五级路径：
+  ```text
+  runs/<route>/<robot>/<category>/<topic>/<run_id>/
+  ```
+  - `<route>`：`s_him` | `es_wmp` | `es_parkour`
+  - `<robot>`：`go2` | `a1`
+  - `<category>`（固定 6 类，CLI 短名自动映射，严禁自造分类）：
+    - `01_amp_data`（`amp_data`）：AMP 参考动作采集、筛选验收与池加载检查
+    - `02_ann_alignment`（`ann_alignment`）：对齐 ANN 效果专题（估计器预算、A0~A9 损失/学习率/裁剪、小 ANN 规模对齐、梯度/表征探针）
+    - `03_baselines`（`baselines`）：正式同预算跨方法主基线（ANN、S-HIM、PPO-MLP、FullySNN，±AMP）
+    - `04_ablations`（`ablations`）：单变量消融与新机制探索（历史帧、楼梯占比、净空、门控/反射分支等）
+    - `05_eval_diagnostics`（`eval_diagnostics`）：无训练的跨仿真评测、MuJoCo 回放、扰动与能耗统计
+    - `06_infra_smoke`（`infra_smoke`）：冒烟验证、算子融合、CUDA Graphs、显存与吞吐基准（严禁混入论文主表）
+  - `<topic>`：简明英文专题名（代表回答同一具体问题的实验组，如 `supermimic_v1`、`loss_budget_A0_A9`、`reflex_climb_5k`）。
+- **远程服务器同构与原位回传**：`ncrc3090` 与 `ncrc3090ti` 统一在规范部署根目录下输出相同的 `runs/<route>/<robot>/<category>/<topic>/<run_id>/` 相对路径，禁用误导性旧部署名（如在 `exp-go2-*` 下跑 A1）；`rsync` 回传本地时按相对路径原位落盘，严禁整包拖入 `runs/` 根目录。
+
+### 2) 人类可读命名与实验目的前置（No Purpose, No Run）
+- **严禁无意义或纯随机哈希命名**（如 `test1`、`old2`、`20261214T004800Z_a1b2c3d4`）。单次运行目录名统一采用结构化可读格式：
+  ```text
+  <YYYYMMDD>_<exp_tag>__<method>__<amp_tag>__s<seed>[__<mode>][__r<repeat>]
+  ```
+  - AMP 池简称：`noamp` | `amp-smv1`（`go2_supermimic_v1`）| `amp-omni15`（`go2_omni_stairs_v1`）| `amp-proc11`（`go2_procedural_omni`）| `amp-a1s16`（`a1_procedural_stair_omni`）。
+- **目的前置强约束**：启动任何训练、采集、评测或诊断前，必须在 `manifest.json`（及单次运行 `README.md`）中显式写明 `purpose`（本轮要回答的核心问题）、`change_vs_baseline`（相对基线的改变量）、`robot`、`category`、`topic`、`amp_motion_set`、`hostname`、`git_commit` 与 `resume_from`（若续训）。
+- S-HIM 新实验优先使用 `scripts/train_shim.py`（必传 `--purpose` 并先执行 `--dry-run` 预检），禁止绕过受管入口随手指定 `runs/<任意名>`。
+- **实验计划与执行提示词参数全量显式化铁律（严禁含糊表述）**：
+  - 凡编写实验计划文档或给 Codex/其他执行 Agent 的提示词时，**严禁**使用“保持默认”、“同 A6”、“沿用 S4 配方”等含糊简写；
+  - 必须逐组显式写出**所有生效关键参数与精确 CLI 标志**（包括但不限于：`--task-variant`、`--learning-rate`、`--lr-schedule`、`--desired-kl`、`--lr-min`、`--entropy-coef`、`--max-grad-norm`、`--max-action-std`、`--log-std-lr-scale`、`--aux-epochs`、`--aux-learning-rate`、`--aux-max-grad-norm`、`--swap-temperature`、`--swap-reduction`、`--amp-motion-set`、`--amp-reward-coef`、奖励覆盖项及网络宽度/ticks）；
+  - 启动前必须在 `--dry-run` / `config_resolved.json` 中逐项核对 **S-HIM 与对照 ANN 之间除待消融变量外其余生效参数 100% 对齐**，确认无隐性默认差异后才允许上卡。
+
+### 3) 进度总表与 `docs/` 目录镜像同步
+- **`docs/PROGRESS.md` 为全项目唯一总控进度看板**（与 `01~06` 实验分类 1-to-1 对齐，涵盖路线一 `S-HIM`、路线二 `ES-WMP`、多机调度板、科学假设矩阵与论文图表就绪度）；`docs/S-HIM/progress.md` 为 S-HIM 活跃推进与深度证据详表；`docs/S-HIM/history_archive.md` 为早期历史只读档案。
+- 凡启动实验、停训、出阶段/终态结果、定版或调整方案，Agent **必须同步更新 `docs/PROGRESS.md`**（及对应路线详表）并运行：
+  ```bash
+  python3 scripts/index_runs.py --check
+  ```
+  以刷新 `runs/INDEX.md` 及各机型 `README.md` 并核验零违规。
+- **`docs/` 根目录严格保持 6 项**：`PROGRESS.md`、`guides/`、`amp/`、`S-HIM/`、`ES-WMP/`、`_archive/`。新增专题文档按 `docs/<路线>/<机型>/<类别>/` 归位，**禁止再往 `docs/` 根目录堆放零散日期文档或另立第二份“总排期”**。
+
+### 4) 权重留存与空间瘦身规范
+- 训练期可按间隔保存中间断点（如每 250 轮）供断点恢复与趋势检查；**验收定版后只长期保留关键里程碑权重**（如 `best.pt`、`@2000`/`@5000`、`policy.pt`）以及 100% 轻量文本/日志/JSON/CSV/精选回放视频。
+- 清理冗余中间 `.pt` 或重复 `.zip` 前，先将被删文件路径、字节数与 SHA-256 记入 `runs/_archive/maintenance/` 清理台账，且绝不删除仍在被引用的 AMP 硬链接文本原件。
+
+### 5) 严格遵守三仓隔离
+- `docs/`、`runs/` 与 `scripts/index_runs.py` 仅保留在总仓，严禁进入 `repos/S-HIM` 或 `repos/ES-WMP`；若修改受管训练脚本（`train_shim.py`、`shim_runs.py`、`shim_reports.py`、`run_es_wmp_exp.sh` 等），必须执行第 2 节与第 4 节的同步、审计与三仓单测闭环。

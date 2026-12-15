@@ -1,0 +1,55 @@
+{
+  "sources": [
+    {
+      "id": "D",
+      "title": "DreamWaQ",
+      "identifier": "https://arxiv.org/abs/2301.10602",
+      "anchors": [
+        "表 I"
+      ],
+      "version": "论文原文，2026-12-03 核对",
+      "read_level": "fulltext"
+    },
+    {
+      "id": "R",
+      "title": "Learning to Walk in Minutes",
+      "identifier": "https://arxiv.org/abs/2109.11978",
+      "anchors": [
+        "game-inspired curriculum"
+      ],
+      "version": "论文原文，2026-12-03 核对",
+      "read_level": "fulltext"
+    },
+    {
+      "id": "J",
+      "title": "Fully Spiking Neural Network for Legged Robots",
+      "identifier": "https://arxiv.org/abs/2310.05022",
+      "anchors": [
+        "II-A/C"
+      ],
+      "version": "论文原文，2026-12-03 核对",
+      "read_level": "fulltext"
+    },
+    {
+      "id": "H",
+      "title": "Hybrid Internal Model",
+      "identifier": "https://arxiv.org/abs/2312.11460",
+      "anchors": [
+        "第 5 页交换预测"
+      ],
+      "version": "论文原文，2026-12-03 核对",
+      "read_level": "fulltext"
+    },
+    {
+      "id": "G",
+      "title": "A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning",
+      "identifier": "https://proceedings.mlr.press/v15/ross11a.html",
+      "anchors": [
+        "Algorithm 3.1"
+      ],
+      "version": "论文原文，2026-12-03 核对",
+      "read_level": "fulltext"
+    }
+  ],
+  "search_log": "2026-12-03。Zotero 原文条目 ZD2SG6MA、W5BSTIP5、KBW3HN6C、8IEMJYIL、SMPLBJTG。paper-search/Crossref 精确找到 Jiang 论文 DOI 10.1109/ICASSP49660.2025.10890793；课程与蒸馏宽搜混入无关命中，回到原论文核对。PaperQA2 检索命中 HIM 第 5 页证据卡 ev_quad_8iemjyil_11 和足式 SNN 卡 ev_quad_kbw3hn6c_17；distillation 无匹配历史卡，改读 DAgger 算法原文。文献验证方法出处，本机的比较数值均来自此次检查点与回放。\n"
+}

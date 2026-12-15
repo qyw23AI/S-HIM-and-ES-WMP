@@ -2,13 +2,13 @@
 
 **先查[任务默认值](docs/amp/tasks.csv)，再查[池内动作及权重](docs/amp/pools.csv)。** 要回答“这次究竟使用了什么”，打开实验目录里的 `amp_manifest.json`。旧实验查[历史证据](docs/amp/history.csv)。所有仓库的原始文件、SHA256、重复关系与来源见[全局文件索引](docs/amp/all.csv)。
 
-[本次验收与版本差异](docs/amp/acceptance.md) · [新池实际加载清单](runs/amp-acceptance-1213/new/amp_manifest.json)
+[本次验收与版本差异](docs/amp/acceptance.md) · [新池实际加载清单](runs/s_him/go2/01_amp_data/pool_acceptance/20261213_omni15_vs_proc11__accept/new/amp_manifest.json)
 
 **表格以当时本机工作区为准。** 干净检出时 WMP 的 GoGo 池为 4 段，TrackerLab 单边桥为专用 3 段。本机相应为 6 段和 5 段。仿真控制另有一个未入库的 20000 轮回放包。这些差异来自原有本地变更，换机时先看实验清单和配置。
 
 ## Go2 SuperMimic 11 段定版池
 
-新实验显式传入 `--amp on --amp-motion-set go2_supermimic_v1`。保留历史默认值，续训先核对旧清单。使用 [11 段数据](graduation/rl/amp_motions/go2_supermimic_v1) 和 [选段记录](docs/S-HIM/go2/go2_supermimic_v1.json)，记录中路径相对交付包内同名目录。50 Hz，FL、FR、RL、RR，加载为 wmp30。平地慢中快三档前进、后退、左右横移共 70%，上楼 6、10、14 cm 共 20%，下楼 6、10 cm 共 10%，组内等分。
+新实验显式传入 `--amp on --amp-motion-set go2_supermimic_v1`。保留历史默认值，续训先核对旧清单。使用 [11 段数据](graduation/rl/amp_motions/go2_supermimic_v1) 和 [选段记录](docs/S-HIM/go2/01_amp_data/go2_supermimic_v1.json)，记录中路径相对交付包内同名目录。50 Hz，FL、FR、RL、RR，加载为 wmp30。平地慢中快三档前进、后退、左右横移共 70%，上楼 6、10、14 cm 共 20%，下楼 6、10 cm 共 10%，组内等分。
 
 U03 保留候选第 0–90 帧，首尾相隔 1.80 秒，按稳定片段例外入选。右前脚立面接触最长 20 毫秒，无连续撞阶。四足连续支撑覆盖两级，低于原三级要求，原整程也未达到终点。该段仅用于步态参考。
 
@@ -36,7 +36,7 @@ U03 保留候选第 0–90 帧，首尾相隔 1.80 秒，按稳定片段例外�
 
 平地各片段的原权重除以 8.6 后乘以 0.5。上、下楼分别按三个高度等分。左右弧线前进仅从新参考池移除，速度指令和地形比例不变。历史 11 段可用 `--amp-motion-set go2_procedural_omni` 复现。仅当 AMP 开启时加载动作。普通入口的 `--amp-motions` 显式文件列表优先，受管入口只接受已核验的同机型预设。
 
-楼梯片段来自 TrackerLab SuperMimic 运动学逆解，50 Hz、步深 30 cm、速度 0.5 m/s。检查过几何和插值，尚无动力学跟踪成功率。6 段文件随代码发布，运行无需依赖 runs 目录。[来源及几何记录](runs/old1/go2-trackerlab-stairs-1213/manifest.json)和[旧 17 段候选合集](runs/old1/go2-amp-library-20261213/README.md)仅在本机归档。MuJoCo 的 `--amp-live` 默认播放新版，`--amp-legacy` 选择历史版；平地吊架动力学检查排除楼梯。
+楼梯片段来自 TrackerLab SuperMimic 运动学逆解，50 Hz、步深 30 cm、速度 0.5 m/s。检查过几何和插值，尚无动力学跟踪成功率。6 段文件随代码发布，运行无需依赖 runs 目录。[来源及几何记录](runs/_archive/legacy_20261213/go2-trackerlab-stairs-1213/manifest.json)和[旧 17 段候选合集](runs/_archive/legacy_20261213/go2-amp-library-20261213/README.md)仅在本机归档。MuJoCo 的 `--amp-live` 默认播放新版，`--amp-legacy` 选择历史版；平地吊架动力学检查排除楼梯。
 
 ## 核对一次训练
 

@@ -1,6 +1,6 @@
 # 面向复杂障碍环境的脉冲强化学习四足机器人运动控制（毕设总控仓）
 
-**S-HIM 新实验以 Go2 为主。** [推进总记录与开跑前检查](docs/S-HIM/progress.md) · [Go2 配置与结果](docs/S-HIM/go2/README.md) · [A1 历史对照](docs/S-HIM/a1/README.md) · [实验总导航](docs/S-HIM/README.md) · [ES-WMP](graduation/legacy/es_wmp/)
+**全局进度总控**：**[docs/PROGRESS.md](docs/PROGRESS.md)** · [全局实验索引](runs/INDEX.md) · [S-HIM 活跃推进](docs/S-HIM/progress.md) · [Go2 主平台](docs/S-HIM/go2/README.md) · [A1 历史对照](docs/S-HIM/a1/README.md) · [ES-WMP 视觉线](docs/ES-WMP/README.md)
 
 本仓库（`Graduation project`，Python 包名 `graduation`）是毕业设计 **唯一日常开发、实验探索、训练评测运行与论文撰写总控台**。S-HIM 以 **Unitree Go2** 为主平台，A1 用于历史对照。项目以四足机器人为载体、**NVIDIA Isaac Lab 2.3.2（Isaac Sim 5.1 / PhysX）** 为 GPU 高并发物理仿真底座，系统研究并实现两条互补的神经形态脉冲运动控制路线：
 
@@ -9,15 +9,15 @@
 2. **路线二：`ES-WMP`（Event-Spiking World Model Perception，事件相机脉冲世界模型跑酷与急停记忆锁定）**
    - 针对传统事件相机“机器人静止即无事件（致盲遗忘）”的核心瓶颈，将稠密深度世界模型（DreamerV3 RSSM + `ActorCriticWMP`）在线闭环蒸馏至 **4×4 空间网格 / 二值 SEW-OR 脉冲卷积 + 10Hz/50Hz 异步双速率 `GRSN` 脉冲世界模型**，引入空帧零脉冲门控（`event_gated_vision`）与多帧黑障训练（`E1v3`/`E3v3`），在保持跑酷跨沟/上台能力的同时实现数量级突触能耗下降（45nm CMOS 口径：MAC `4.6 pJ` vs AC `0.9 pJ`）。
 
-> **主从三仓工作流说明**：所有日常改代码、跑实验（`runs/`）和中文笔记（`docs/`）均在本总仓完成；`repos/S-HIM` 与 `repos/ES-WMP` 仅用于通过 `python3 scripts/sync_repos.py push all` 自动剥离中文教学注释、同步保存严格符合国际会议开源标准的纯英文源码与独立 Git 历史。详见 [AGENTS.md](AGENTS.md) 与 [双开源仓库管理与同步指南](docs/双开源仓库管理与同步指南.md)。
+> **主从三仓工作流说明**：所有日常改代码、跑实验（`runs/`）和中文笔记（`docs/`）均在本总仓完成；`repos/S-HIM` 与 `repos/ES-WMP` 仅用于通过 `python3 scripts/sync_repos.py push all` 自动剥离中文教学注释、同步保存严格符合国际会议开源标准的纯英文源码与独立 Git 历史。详见 [AGENTS.md](AGENTS.md) 与 [双开源仓库管理与同步指南](docs/guides/双开源仓库管理与同步指南.md)。
 
 ---
 
 ## S-HIM 当前主架构与 Go2 迁移
 
-![S-HIM 网络架构](docs/s-him-architecture.svg)
+![S-HIM 网络架构](docs/S-HIM/assets/s-him-architecture.svg)
 
-[可编辑 draw.io 架构图](docs/s-him-architecture.drawio)
+[可编辑 draw.io 架构图](docs/S-HIM/assets/s-him-architecture.drawio)
 
 网络总装位于 [policy.py](graduation/methods/s_him/policy.py)，GRSN 位于
 [neurons.py](graduation/snn/neurons.py)，动作网络位于
@@ -75,7 +75,7 @@ Actor隐藏层为256/128，8个微步。Go2 B0 和 D6 配置开启隐藏层反�
 > （0.08/0.03/0.20）、`stumble=-0.5`、`lin_vel_z/base_height=-0.5`、15 s 重采样、
 > `init=1.0/0.5`、`curriculum_climb_bonus=1.0`、关闭 12 维 `q_err`、`desired_kl=0.07`、
 > `entropy=0.002`；ANN 用固定 lr=8e-4 避免上游 KL 下限 1e-5 的塌陷。
-> 完整门控与变体见 [`docs/S-HIM-B0首轮中长训计划_2026-11-30.md`](docs/S-HIM-B0首轮中长训计划_2026-11-30.md)。
+> 完整门控与变体见 [`docs/S-HIM/go2/03_baselines/S-HIM-B0首轮中长训计划_2026-11-30.md`](docs/S-HIM/go2/03_baselines/S-HIM-B0首轮中长训计划_2026-11-30.md)。
 
 当前 Go2 B0 默认使用 15 段 `go2_omni_stairs_v1`。新采集的 11 段 `go2_supermimic_v1` 需显式选择并验证入口，详见[参考池版本](docs/S-HIM/progress.md#amp)。
 
@@ -93,9 +93,9 @@ Go2 目标机身高度与 AMP 参考站高统一为 0.30 m（宇树官方 0.25 m
 Go2 的零 GPU sim2sim 评测：`scripts/eval_shim_mujoco.py --robot go2 --checkpoint ... --terrain stairs`。
 AMP 参考的动力学回放：`scripts/eval_shim_mujoco.py --robot go2 --validate-amp`（11/11 clip 力矩不饱和；开环 PD 因缺少重力前馈下沉 3.4~6.2 cm，详见迁移文档 2.1 节）。
 
-宇树官方代码已作为子模块拉取至 `third_party/upstream/unitree_rl_gym`，固定版本见 `docs/sources.json`。
+宇树官方代码已作为子模块拉取至 `third_party/upstream/unitree_rl_gym`，固定版本见 `docs/guides/sources.json`。
 
-[Go2其余待确认对齐项](docs/Go2迁移待确认.md)
+[Go2其余待确认对齐项](docs/S-HIM/go2/migration_notes.md)
 
 ---
 
@@ -103,15 +103,15 @@ AMP 参考的动力学回放：`scripts/eval_shim_mujoco.py --robot go2 --valida
 
 | 阅读阶段 | 文档链接 | 核心内容与用途 |
 |---|---|---|
-| **① 新手入门与代码精读** | **[代码逐模块精读与实验调参教学手册](docs/代码逐模块精读与实验调参教学手册.md)** | **【必读】** 推荐阅读顺序、全张量维度速查字典、核心公式与源码逐行对照、训练日志指标诊断表、消融实验改代码实战教程 |
-| **② 领域理论与文献底座** | [毕设完整知识体系、基线复现与实验设置全指南](docs/毕设完整知识体系、基线复现与实验设置全指南.md) | 66 篇文献脉络、RL/SNN/事件相机/世界模型数学基础、各基线“论文 vs 源码”深度审计 |
-| **③ 本地训练与同场评测** | [本地复现、训练与同场评测实验手册 (`runbook.md`)](docs/runbook.md) | 本机 Conda 双环境（`himloco` / `wmp_lab`）冒烟、正式训练、楼梯面板评测、Stop-and-Go 记忆评测与帕累托汇总完整命令 |
-| **④ 云端 / 服务器长训** | [Colab L4 / 远程服务器 / Docker 长训指南 (`remote_runbook.md`)](docs/remote_runbook.md) | 免 root Micromamba 环境一键搭建、断点续训、Google Drive 自动同步、Slurm / Docker 脚本 |
-| **⑤ 路线一专项方案与实证** | [S-HIM 单阶段越障实验方案](docs/S-HIM单阶段越障实验方案.md) · [第一次大范围短训方向总结](docs/S-HIM第一次大范围短训方向总结.md) | 为什么去掉 `action_rate` 惩罚、为什么速度课程阈值设 `0.70`、为什么从 `wmp30` 切到 `joint24` AMP 的完整实证链条 |
-| **⑥ 路线二专项方案与实证** | [ES-WMP 短训架构探索与奖励蒸馏方案](docs/ES-WMP短训架构探索与奖励蒸馏方案.md) | 空间网格 SCNN、二值 SEW-OR、异步双速率 GRSN、优势加权蒸馏及 v3 黑障记忆锁定的完整设计 |
-| **⑦ 开源仓同步与双盲投稿** | [双开源论文仓库（S-HIM & ES-WMP）管理与同步指南](docs/双开源仓库管理与同步指南.md) | `sync_repos.py` 同步、全历史防泄密 `audit` 以及双盲会议匿名补充材料一键打包（`export-anonymous`） |
-| **⑧ 文献与上游源码索引** | [Zotero 文献清单](docs/papers.md) · [版本 SHA 清单](docs/sources.json) · [执行计划](docs/plan.md) | 文献溯源与 `third_party/upstream` 18 个参考开源仓提交记录 |
-
+| **⓪ 全局进度与实验索引** | **[全局进度总控看板 (`docs/PROGRESS.md`)](docs/PROGRESS.md)** · [S-HIM 活跃推进](docs/S-HIM/progress.md) · [runs/INDEX.md](runs/INDEX.md) | **【接手必读】** 全项目按 `01~06` 实验分类的实时状态、多机调度、科学假设矩阵与论文图表就绪度 |
+| **① 新手入门与代码精读** | **[代码逐模块精读与实验调参教学手册](docs/guides/代码逐模块精读与实验调参教学手册.md)** | 推荐阅读顺序、全张量维度速查字典、核心公式与源码逐行对照、训练日志指标诊断表、消融实战 |
+| **② 领域理论与文献底座** | [毕设完整知识体系、基线复现与实验设置全指南](docs/guides/毕设完整知识体系、基线复现与实验设置全指南.md) | 66 篇文献脉络、RL/SNN/事件相机/世界模型数学基础、各基线“论文 vs 源码”深度审计 |
+| **③ 本地训练与同场评测** | [本地复现、训练与同场评测实验手册 (`runbook.md`)](docs/guides/runbook.md) | 本机 Conda 双环境（`himloco` / `wmp_lab`）冒烟、正式训练、楼梯面板评测、Stop-and-Go 记忆评测 |
+| **④ 云端 / 服务器长训** | [Colab L4 / 远程服务器 / Docker 长训指南 (`remote_runbook.md`)](docs/guides/remote_runbook.md) | 免 root Micromamba 环境一键搭建、断点续训、双机同构目录规范与同步 |
+| **⑤ 路线一专项与历史归档** | [S-HIM 实验中心](docs/S-HIM/README.md) · [早期历史档案](docs/S-HIM/history_archive.md) · [A0~A9 对齐方案](docs/S-HIM/go2/02_ann_alignment/ann-alignment-review-20261213/A0-A9-review.md) | Go2 主平台 AMP 定版、ANN 对齐规划、A1 六组历史对照与早期实证归档 |
+| **⑥ 路线二专项与实证** | [ES-WMP 实验中心](docs/ES-WMP/README.md) · [架构与奖励蒸馏方案](docs/ES-WMP/ES-WMP短训架构探索与奖励蒸馏方案.md) | 空间网格 SCNN、二值 SEW-OR、异步双速率 GRSN、优势加权蒸馏及 v3 黑障记忆锁定 |
+| **⑦ 开源仓同步与双盲投稿** | [双开源论文仓库（S-HIM & ES-WMP）管理与同步指南](docs/guides/双开源仓库管理与同步指南.md) | `sync_repos.py` 同步、全历史防泄密 `audit` 以及双盲会议匿名补充材料一键打包 |
+| **⑧ 文献、AMP 与上游索引** | [AMP 总索引](AMP_README.md) · [Zotero 文献清单](docs/guides/papers.md) · [版本 SHA 清单](docs/guides/sources.json) | 动作池与任务默认值、文献溯源与 `third_party/upstream` 提交记录 |
 ---
 
 ## 🗂️ 代码目录全景图

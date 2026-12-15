@@ -1,0 +1,223 @@
+{
+  "schema_version": "method-design.v1",
+  "persistence": "local_only",
+  "direction_id": "go2-ann",
+  "revision": 1,
+  "user_idea": "对齐 ANN 并改善固定阶通过率",
+  "direction_decision": "先验证物理跨阶，再归因网络与蒸馏",
+  "outline_changes": [
+    "课程排名补充同场物理通过与航向敏感性",
+    "按教师实际通过阶高分段蒸馏"
+  ],
+  "sources": [
+    {
+      "id": "D",
+      "title": "DreamWaQ",
+      "identifier": "https://arxiv.org/abs/2301.10602",
+      "anchors": [
+        "表 I"
+      ],
+      "version": "论文原文，2026-12-03 核对",
+      "read_level": "fulltext"
+    },
+    {
+      "id": "R",
+      "title": "Learning to Walk in Minutes",
+      "identifier": "https://arxiv.org/abs/2109.11978",
+      "anchors": [
+        "game-inspired curriculum"
+      ],
+      "version": "论文原文，2026-12-03 核对",
+      "read_level": "fulltext"
+    },
+    {
+      "id": "J",
+      "title": "Fully Spiking Neural Network for Legged Robots",
+      "identifier": "https://arxiv.org/abs/2310.05022",
+      "anchors": [
+        "II-A/C"
+      ],
+      "version": "论文原文，2026-12-03 核对",
+      "read_level": "fulltext"
+    },
+    {
+      "id": "H",
+      "title": "Hybrid Internal Model",
+      "identifier": "https://arxiv.org/abs/2312.11460",
+      "anchors": [
+        "第 5 页交换预测"
+      ],
+      "version": "论文原文，2026-12-03 核对",
+      "read_level": "fulltext"
+    },
+    {
+      "id": "G",
+      "title": "A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning",
+      "identifier": "https://proceedings.mlr.press/v15/ross11a.html",
+      "anchors": [
+        "Algorithm 3.1"
+      ],
+      "version": "论文原文，2026-12-03 核对",
+      "read_level": "fulltext"
+    }
+  ],
+  "schemes": [
+    {
+      "id": "A",
+      "title": "A1 奖励与课程",
+      "status": "provisional",
+      "mechanism": "R8 基准上只改净空目标或只改权重",
+      "difference": "跑 8/9 cm × 权重 1/1.5 四格，保留其余配置。另起独立实验，只在首沿碰撞后 0.2 s 内为该足的净空短缺设置 0.2 m/s 权重下限；用真实接触限定，不给支撑足持续奖励。检查碰阶后足端重新摆动、四足越沿、侧漂和空踩。",
+      "algorithm": "跑 8/9 cm × 权重 1/1.5 四格，保留其余配置。另起独立实验，只在首沿碰撞后 0.2 s 内为该足的净空短缺设置 0.2 m/s 权重下限；用真实接触限定，不给支撑足持续奖励。检查碰阶后足端重新摆动、四足越沿、侧漂和空踩。",
+      "inference": "50 Hz，45 维本体历史，按回合重置，输出 12 个关节目标偏移",
+      "evaluation": "每 250 轮同步评估平地及 4/8/12 cm。数值异常立即停。1000 轮只记课程，若连续两个检查点平地 <14/16 且 4 cm 较配对基线退步至少 4 例，停该臂。2000 轮进入复核要求平地 ≥15/16、4 cm ≥12/16、8 cm ≥4/16；8 cm 全零且四足越首沿也未改善，停止延长。最终 3 个种子各自在 32 个封存起点上要求平地 ≥30、4 cm ≥28、8 cm ≥24、12 cm ≥16；同地形同预算完整上楼列均值距配对 ANN ≤0.2 级，两个高阶的通过数各最多落后 ANN 3 例。报告每档分母与 Wilson 区间，零比零不能满足绝对门。16 cm 为探索项。成功标准针对仿真；实机能力须另验。",
+      "budget": "每个 2000 轮候选约 3.7–5.3 GPU 小时，先一再三种子",
+      "risks": [
+        "单种子排序可能反转；必须回放封存起点"
+      ],
+      "steps": [
+        {
+          "id": "A1",
+          "stage": "A1 奖励与课程",
+          "operation": "跑 8/9 cm × 权重 1/1.5 四格，保留其余配置。另起独立实验，只在首沿碰撞后 0.2 s 内为该足的净空短缺设置 0.2 m/s 权重下限；用真实接触限定，不给支撑足持续奖励。检查碰阶后足端重新摆动、四足越沿、侧漂和空踩。",
+          "inputs": "R8 基准上只改净空目标或只改权重",
+          "outputs": "逐档通过、终止原因与检查点",
+          "objective": "跑 8/9 cm × 权重 1/1.5 四格，保留其余配置。另起独立实验，只在首沿碰撞后 0.2 s 内为该足的净空短缺设置 0.2 m/s 权重下限；用真实接触限定，不给支撑足持续奖励。检查碰阶后足端重新摆动、四足越沿、侧漂和空踩。",
+          "updates": "R8 基准上只改净空目标或只改权重",
+          "initialization": "按正文配对协议与种子初始化",
+          "schedule": "250 轮评估；1000/2000 门见正文",
+          "validation": "固定台阶整梯通过和课程双门",
+          "provenance": "adapted",
+          "source_refs": [
+            {
+              "source_id": "D",
+              "locator": "表 I",
+              "supports": "DreamWaQ 所述基础方法，迁移范围见报告文献段",
+              "transfer": "跑 8/9 cm × 权重 1/1.5 四格，保留其余配置。另起独立实验，只在首沿碰撞后 0.2 s 内为该足的净空短缺设置 0.2 m/s 权重下限；用真实接触限定，不给支撑足持续奖励。检查碰阶后足端重新摆动、四足越沿、侧漂和空踩。"
+            }
+          ]
+        },
+        {
+          "id": "A2",
+          "stage": "A2 地形暴露",
+          "operation": "两臂共享相同指令，标准金字塔对比同占比直梯，台阶 4→6→8→12 cm；开发集当前档 ≥12/16 才加高，保留 25% 已掌握档。另在 Isaac 原后端同几何回放，区分物理引擎迁移损失。",
+          "inputs": "固定 A1 胜方，只变训练地形",
+          "outputs": "逐档通过、终止原因与检查点",
+          "objective": "两臂共享相同指令，标准金字塔对比同占比直梯，台阶 4→6→8→12 cm；开发集当前档 ≥12/16 才加高，保留 25% 已掌握档。另在 Isaac 原后端同几何回放，区分物理引擎迁移损失。",
+          "updates": "固定 A1 胜方，只变训练地形",
+          "initialization": "按正文配对协议与种子初始化",
+          "schedule": "250 轮评估；1000/2000 门见正文",
+          "validation": "固定台阶整梯通过和课程双门",
+          "provenance": "adapted",
+          "source_refs": [
+            {
+              "source_id": "R",
+              "locator": "game-inspired curriculum",
+              "supports": "Learning to Walk in Minutes 所述基础方法，迁移范围见报告文献段",
+              "transfer": "两臂共享相同指令，标准金字塔对比同占比直梯，台阶 4→6→8→12 cm；开发集当前档 ≥12/16 才加高，保留 25% 已掌握档。另在 Isaac 原后端同几何回放，区分物理引擎迁移损失。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "title": "B1 网络与训练",
+      "status": "provisional",
+      "mechanism": "先统一固定学习率 8e-4，再逐项换演员",
+      "difference": "R3 固定反馈 OFF、6 帧、同宽度，依次比较 rect 与 atan，再比较同宽 ELU 与胜方 LIF。原生 ANN 同配方作为外部上限。记录 PPO KL、clip fraction、峰值关节力矩、发放率、50 Hz 下单步 p95 延迟。若只在 ELU 改善，先查演员表达和梯度。",
+      "algorithm": "R3 固定反馈 OFF、6 帧、同宽度，依次比较 rect 与 atan，再比较同宽 ELU 与胜方 LIF。原生 ANN 同配方作为外部上限。记录 PPO KL、clip fraction、峰值关节力矩、发放率、50 Hz 下单步 p95 延迟。若只在 ELU 改善，先查演员表达和梯度。",
+      "inference": "50 Hz，45 维本体历史，按回合重置，输出 12 个关节目标偏移",
+      "evaluation": "每 250 轮同步评估平地及 4/8/12 cm。数值异常立即停。1000 轮只记课程，若连续两个检查点平地 <14/16 且 4 cm 较配对基线退步至少 4 例，停该臂。2000 轮进入复核要求平地 ≥15/16、4 cm ≥12/16、8 cm ≥4/16；8 cm 全零且四足越首沿也未改善，停止延长。最终 3 个种子各自在 32 个封存起点上要求平地 ≥30、4 cm ≥28、8 cm ≥24、12 cm ≥16；同地形同预算完整上楼列均值距配对 ANN ≤0.2 级，两个高阶的通过数各最多落后 ANN 3 例。报告每档分母与 Wilson 区间，零比零不能满足绝对门。16 cm 为探索项。成功标准针对仿真；实机能力须另验。",
+      "budget": "每个 2000 轮候选约 3.7–5.3 GPU 小时，先一再三种子",
+      "risks": [
+        "单种子排序可能反转；必须回放封存起点"
+      ],
+      "steps": [
+        {
+          "id": "B1",
+          "stage": "B1 网络与训练",
+          "operation": "R3 固定反馈 OFF、6 帧、同宽度，依次比较 rect 与 atan，再比较同宽 ELU 与胜方 LIF。原生 ANN 同配方作为外部上限。记录 PPO KL、clip fraction、峰值关节力矩、发放率、50 Hz 下单步 p95 延迟。若只在 ELU 改善，先查演员表达和梯度。",
+          "inputs": "先统一固定学习率 8e-4，再逐项换演员",
+          "outputs": "逐档通过、终止原因与检查点",
+          "objective": "R3 固定反馈 OFF、6 帧、同宽度，依次比较 rect 与 atan，再比较同宽 ELU 与胜方 LIF。原生 ANN 同配方作为外部上限。记录 PPO KL、clip fraction、峰值关节力矩、发放率、50 Hz 下单步 p95 延迟。若只在 ELU 改善，先查演员表达和梯度。",
+          "updates": "先统一固定学习率 8e-4，再逐项换演员",
+          "initialization": "按正文配对协议与种子初始化",
+          "schedule": "250 轮评估；1000/2000 门见正文",
+          "validation": "固定台阶整梯通过和课程双门",
+          "provenance": "adapted",
+          "source_refs": [
+            {
+              "source_id": "J",
+              "locator": "II-A/C",
+              "supports": "Fully Spiking Neural Network for Legged Robots 所述基础方法，迁移范围见报告文献段",
+              "transfer": "R3 固定反馈 OFF、6 帧、同宽度，依次比较 rect 与 atan，再比较同宽 ELU 与胜方 LIF。原生 ANN 同配方作为外部上限。记录 PPO KL、clip fraction、峰值关节力矩、发放率、50 Hz 下单步 p95 延迟。若只在 ELU 改善，先查演员表达和梯度。"
+            }
+          ]
+        },
+        {
+          "id": "B2",
+          "stage": "B2 历史编码",
+          "operation": "先在相同数据和温度下仅把交换损失改为原型均值；独立实验替换 GRSN 为历史 MLP，保留 3+16 接口和相同损失。按完整轨迹留出，测速度 RMSE、加 latent 前后对碰阶后承重的逐腿 AP，以及闭环通过率。只在闭环获益时考虑加长历史。",
+          "inputs": "固定 B1 演员，单换训练目标或编码器",
+          "outputs": "逐档通过、终止原因与检查点",
+          "objective": "先在相同数据和温度下仅把交换损失改为原型均值；独立实验替换 GRSN 为历史 MLP，保留 3+16 接口和相同损失。按完整轨迹留出，测速度 RMSE、加 latent 前后对碰阶后承重的逐腿 AP，以及闭环通过率。只在闭环获益时考虑加长历史。",
+          "updates": "固定 B1 演员，单换训练目标或编码器",
+          "initialization": "按正文配对协议与种子初始化",
+          "schedule": "250 轮评估；1000/2000 门见正文",
+          "validation": "固定台阶整梯通过和课程双门",
+          "provenance": "adapted",
+          "source_refs": [
+            {
+              "source_id": "H",
+              "locator": "第 5 页交换预测",
+              "supports": "Hybrid Internal Model 所述基础方法，迁移范围见报告文献段",
+              "transfer": "先在相同数据和温度下仅把交换损失改为原型均值；独立实验替换 GRSN 为历史 MLP，保留 3+16 接口和相同损失。按完整轨迹留出，测速度 RMSE、加 latent 前后对碰阶后承重的逐腿 AP，以及闭环通过率。只在闭环获益时考虑加长历史。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "title": "C 教师蒸馏",
+      "status": "provisional",
+      "mechanism": "胜方 SNN 的 PPO 对比同预算监督热启动后 PPO",
+      "difference": "4 cm 可用 R3 ANN；8/12 cm 须先有该档 ≥12/16 的同机器人教师。冻结教师，混合师生访问状态，用 12 维确定性动作均值 MSE 更新学生演员；沿用独立 HIM 辅助更新。现有 warmstart 前 100 轮 Adam 1e-3、教师采样比例降至 0.25，随后纯 PPO；对照包含相同 critic/std 初始化，单独消融教师动作监督。现有代码按本轮混合轨迹采样，不跨轮聚合。",
+      "algorithm": "4 cm 可用 R3 ANN；8/12 cm 须先有该档 ≥12/16 的同机器人教师。冻结教师，混合师生访问状态，用 12 维确定性动作均值 MSE 更新学生演员；沿用独立 HIM 辅助更新。现有 warmstart 前 100 轮 Adam 1e-3、教师采样比例降至 0.25，随后纯 PPO；对照包含相同 critic/std 初始化，单独消融教师动作监督。现有代码按本轮混合轨迹采样，不跨轮聚合。",
+      "inference": "50 Hz，45 维本体历史，按回合重置，输出 12 个关节目标偏移",
+      "evaluation": "每 250 轮同步评估平地及 4/8/12 cm。数值异常立即停。1000 轮只记课程，若连续两个检查点平地 <14/16 且 4 cm 较配对基线退步至少 4 例，停该臂。2000 轮进入复核要求平地 ≥15/16、4 cm ≥12/16、8 cm ≥4/16；8 cm 全零且四足越首沿也未改善，停止延长。最终 3 个种子各自在 32 个封存起点上要求平地 ≥30、4 cm ≥28、8 cm ≥24、12 cm ≥16；同地形同预算完整上楼列均值距配对 ANN ≤0.2 级，两个高阶的通过数各最多落后 ANN 3 例。报告每档分母与 Wilson 区间，零比零不能满足绝对门。16 cm 为探索项。成功标准针对仿真；实机能力须另验。",
+      "budget": "每个 2000 轮候选约 3.7–5.3 GPU 小时，先一再三种子",
+      "risks": [
+        "单种子排序可能反转；必须回放封存起点"
+      ],
+      "steps": [
+        {
+          "id": "C",
+          "stage": "C 教师蒸馏",
+          "operation": "4 cm 可用 R3 ANN；8/12 cm 须先有该档 ≥12/16 的同机器人教师。冻结教师，混合师生访问状态，用 12 维确定性动作均值 MSE 更新学生演员；沿用独立 HIM 辅助更新。现有 warmstart 前 100 轮 Adam 1e-3、教师采样比例降至 0.25，随后纯 PPO；对照包含相同 critic/std 初始化，单独消融教师动作监督。现有代码按本轮混合轨迹采样，不跨轮聚合。",
+          "inputs": "胜方 SNN 的 PPO 对比同预算监督热启动后 PPO",
+          "outputs": "逐档通过、终止原因与检查点",
+          "objective": "4 cm 可用 R3 ANN；8/12 cm 须先有该档 ≥12/16 的同机器人教师。冻结教师，混合师生访问状态，用 12 维确定性动作均值 MSE 更新学生演员；沿用独立 HIM 辅助更新。现有 warmstart 前 100 轮 Adam 1e-3、教师采样比例降至 0.25，随后纯 PPO；对照包含相同 critic/std 初始化，单独消融教师动作监督。现有代码按本轮混合轨迹采样，不跨轮聚合。",
+          "updates": "胜方 SNN 的 PPO 对比同预算监督热启动后 PPO",
+          "initialization": "按正文配对协议与种子初始化",
+          "schedule": "250 轮评估；1000/2000 门见正文",
+          "validation": "固定台阶整梯通过和课程双门",
+          "provenance": "adapted",
+          "source_refs": [
+            {
+              "source_id": "G",
+              "locator": "Algorithm 3.1",
+              "supports": "A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning 所述基础方法，迁移范围见报告文献段",
+              "transfer": "4 cm 可用 R3 ANN；8/12 cm 须先有该档 ≥12/16 的同机器人教师。冻结教师，混合师生访问状态，用 12 维确定性动作均值 MSE 更新学生演员；沿用独立 HIM 辅助更新。现有 warmstart 前 100 轮 Adam 1e-3、教师采样比例降至 0.25，随后纯 PPO；对照包含相同 critic/std 初始化，单独消融教师动作监督。现有代码按本轮混合轨迹采样，不跨轮聚合。"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "selected_scheme_id": null,
+  "unresolved": [
+    "单种子；PhysX 同几何反事实及多种子配对训练待执行"
+  ]
+}

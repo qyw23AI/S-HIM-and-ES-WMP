@@ -1,0 +1,412 @@
+{
+  "schema_version": "method-design.v1",
+  "persistence": "research_records",
+  "run_id": "02ccc2c3863243c491ba55f725b9b180",
+  "scope_id": "55da390a194e44d9b333e9d6d553ff3c",
+  "parent_run_id": null,
+  "direction_id": "a1-shim-stair-alignment",
+  "revision": 1,
+  "user_idea": "先对齐 ANN 的盲爬楼性能，再判断首次触阶后调整、维持和退出步态能否从脉冲门控受益，检验梯度截断和连续网络替代性。",
+  "direction_decision": "局部微调。先诊断训练与表示，暂时不扩大网络。",
+  "outline_changes": [
+    "快速反射改为分相位、分阶段的步态调整",
+    "把 ANN 性能对齐放在神经动力学贡献之前",
+    "用 LIF、GRU、同门连续单元与目标硬件数据检验必要性"
+  ],
+  "sources": [
+    {
+      "id": "D",
+      "title": "A1 第 5000 轮训练、实现与本次闭环诊断",
+      "identifier": "../../../runs/old1/a1-progress-20261213-1415/replay/summary.csv",
+      "version": "训练版本 d8d2b2a，回放 2026-12-13",
+      "read_level": "fulltext",
+      "anchors": [
+        "本报告一至三",
+        "graduation/experiments/blind.py 的 update_shim_estimator、PPO 缓存分支",
+        "graduation/methods/s_him/policy.py 的 actor_input、auxiliary_loss"
+      ],
+      "code": "本地 5 组权重，未重新训练",
+      "limit": "单训练种子。现有 A1 旧机身接触映射漏判。"
+    },
+    {
+      "id": "H",
+      "title": "Long 等，Hybrid Internal Model: Learning Agile Legged Locomotion with Simulated Robot Response",
+      "identifier": "https://arxiv.org/pdf/2312.11460",
+      "version": "arXiv:2312.11460v3，ICLR 2024",
+      "read_level": "fulltext",
+      "anchors": [
+        "§3.1 图2，§3.2–3.3，PDF 第4–6页",
+        "PDF 第8页仿真消融"
+      ],
+      "code": "https://github.com/InternRobotics/HIMLoco/tree/ef289acaa62795009363b7b819c9186690630441 ，CC BY-NC-SA 4.0，原环境 Isaac Gym Preview 4，本次用本地 Isaac Lab 移植训练的权重",
+      "limit": "支持交替训练和历史表征。ANN 温度及归约取本地实现，未将原论文成绩作为本仓上限。",
+      "pdf_sha256": "966785d9bc92f577cc743a5d13fd253c10dbb5e0f3dbb0adbc77fd1f7df2952b",
+      "local_pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "id": "G",
+      "title": "Qin 等，GRSN: Gated Recurrent Spiking Neurons for POMDPs and MARL",
+      "identifier": "https://arxiv.org/html/2404.15597v1",
+      "version": "arXiv:2404.15597v1，正式版 DOI 10.1609/aaai.v39i2.32139",
+      "read_level": "fulltext",
+      "anchors": [
+        "§3.2，§4.3 式16–18",
+        "表3，PDF 第7页"
+      ],
+      "code": "https://github.com/StillWolf/GRSN-SNN/tree/2ca2624a9533145fdc9e9080b39d2e7d8d8ce896 ，MIT，作者 GRSNCell 由上一拍同层脉冲驱动门。未使用作者权重。",
+      "limit": "表3的 Pendulum-P 和 SMAC-8m 不提供四足爬楼证据。原文与代码的门输入索引需区分。",
+      "pdf_sha256": "91373eb95836dffb099f1652faa098f1f18f61e5f06bbfee2e58625ebb4042d0",
+      "local_pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "id": "L",
+      "title": "Lee 等，Learning quadrupedal locomotion over challenging terrain",
+      "identifier": "https://arxiv.org/pdf/2010.11251",
+      "version": "arXiv:2010.11251v1，DOI 10.1126/scirobotics.abc5986",
+      "read_level": "fulltext",
+      "anchors": [
+        "图3、5、6，PDF 第4、10–12页"
+      ],
+      "code": "本次只引用论文实验，无代码迁移",
+      "limit": "TCN 和不同机器人，只支持连续控制也会出现恢复行为。",
+      "pdf_sha256": "07c5607c708ffe0b33e9c02792c699b7084895bac0e296c6895e31b18da83af3",
+      "local_pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ]
+    },
+    {
+      "id": "R",
+      "title": "Cho 等，Learning Phrase Representations using RNN Encoder–Decoder for Statistical Machine Translation",
+      "identifier": "https://arxiv.org/pdf/1406.1078",
+      "version": "arXiv:1406.1078",
+      "read_level": "fulltext",
+      "anchors": [
+        "§2.3，式5–8，PDF 第3页"
+      ],
+      "code": "本次只核对 GRU 方程，无代码迁移",
+      "limit": "更新门的来源，未验证四足任务。"
+    },
+    {
+      "id": "N",
+      "title": "Schillings 等，Muscular Responses and Movement Strategies During Stumbling Over Obstacles",
+      "identifier": "https://doi.org/10.1152/jn.2000.83.4.2093",
+      "version": "J Neurophysiol 83, 2093–2102, 2000",
+      "read_level": "fulltext",
+      "anchors": [
+        "第2093页，按摆动期扰动的实验和策略",
+        "全文入口 https://www.cs.cmu.edu/~cga/legs/stumbling.pdf"
+      ],
+      "code": "人体运动实验，无代码迁移",
+      "limit": "相位分层的启发，不能用人体实验支持特定四足控制架构。"
+    }
+  ],
+  "schemes": [
+    {
+      "id": "A",
+      "title": "保留网络，排查训练和特征更新",
+      "mechanism": "隔离损失权重、估计器更新以及缓存特征的影响。",
+      "difference": "拓扑和部署接口不动。",
+      "algorithm": "6×45 → GRSN → 3+16，拼接当前45维 → LIF → 12。沿用两套优化器。",
+      "inference": "每20 ms重算六帧和8个内部 tick。回合开始按当前协议初始化历史。",
+      "evaluation": "先对比动作漂移与同场楼梯进度，再决定是否扩大训练。",
+      "budget": "第一轮三支各100轮，合计约1.23亿次环境转移。",
+      "risks": [
+        "历史断点可能没有完整的仿真状态，分支首批需核对。",
+        "减小辅助损失可能削弱有用的相位信号。"
+      ],
+      "steps": [
+        {
+          "id": "A1",
+          "stage": "复现与测量",
+          "operation": "在采样、估计器更新后、PPO 后用相同窗口评估同一批动作。",
+          "inputs": "冻结断点和固定窗口",
+          "outputs": "三次均值、标准差和动作差",
+          "objective": "无学习，统计 RMS、KL、R、梯度夹角和每层相对更新量。",
+          "updates": "权重不更新，诊断分支使用副本。",
+          "initialization": "先读四套既有权重，再核验新训练器。",
+          "schedule": "每组2048窗口，同时抽全地形和触阶子集，先核对动作顺序。",
+          "validation": "原配置回放与存档一致，复核 batch/fixed 的统计差。",
+          "source_refs": [
+            {
+              "source_id": "D",
+              "locator": "本文第二、三节，touch.csv、gradients.csv 与 blind.py 的缓存分支",
+              "supports": "冻结和辅助损失提供的排查线索",
+              "transfer": "未证明训练因果，需同起点闭环验证"
+            },
+            {
+              "source_id": "H",
+              "locator": "§3.1 图2 和 §3.3，PDF 第4–6页",
+              "supports": "HIO 与 PPO 分开，速度和隐变量两条分支",
+              "transfer": "沿用分工，训练器细节及参数以本地为准"
+            }
+          ],
+          "gap": "历史两种 KL 统计口径不同。",
+          "test": "分别冻结估计器、Actor 和归一化统计做前向复核。",
+          "provenance": "proposed"
+        },
+        {
+          "id": "A2",
+          "stage": "同一估计器调训练",
+          "operation": "三个分支为原配置、只把 λ 从1降至0.1、只把估计器学习率从3×10⁻⁴降至1×10⁻⁴。",
+          "inputs": "同组 A1 断点与全量交互",
+          "outputs": "三条训练曲线及楼梯结果",
+          "objective": "辅助 Lᵥ+λLₛ，τ=0.1，原型求和。PPO 与 AMP 损失保持原样。",
+          "updates": "Adam 独立更新估计器和策略，保持断梯度。",
+          "initialization": "三支复制同一断点和优化器，各自重设并检查参数组。",
+          "schedule": "每轮409600窗口一次、4步，PPO 8×10⁻⁴。第一轮不用新网络或新地形。",
+          "validation": "出现非有限值即停。漂移减小且楼梯进度保留才进入下一轮。",
+          "source_refs": [
+            {
+              "source_id": "D",
+              "locator": "本文第二、三节，touch.csv、gradients.csv 与 blind.py 的缓存分支",
+              "supports": "冻结和辅助损失提供的排查线索",
+              "transfer": "未证明训练因果，需同起点闭环验证"
+            },
+            {
+              "source_id": "H",
+              "locator": "§3.1 图2 和 §3.3，PDF 第4–6页",
+              "supports": "HIO 与 PPO 分开，速度和隐变量两条分支",
+              "transfer": "沿用分工，训练器细节及参数以本地为准"
+            }
+          ],
+          "gap": "学习率方向和 λ 均为筛查假设。",
+          "test": "若 R 低且表示退化，撤回降权。若速度拟合不足且漂移很小，再单独测高学习率。",
+          "provenance": "proposed"
+        },
+        {
+          "id": "A3",
+          "stage": "训练预算与缓存对照",
+          "operation": "同参数下比较全量1遍4步、1遍20步、5遍20步。另独立对照缓存特征和更新后重算特征。",
+          "inputs": "A2保留配方",
+          "outputs": "样本重用与更新时点的影响",
+          "objective": "同 A2，每次只改变一种分组或特征来源。",
+          "updates": "同 A2，重算仍断梯度，保留行为旧 logp。",
+          "initialization": "新分支共用同一初始状态。",
+          "schedule": "微批2048，累积批数依次50、10、50。重算分支预算和对照完全相同。",
+          "validation": "对比采样策略到最终部署策略的 KL 和换步进度。",
+          "source_refs": [
+            {
+              "source_id": "D",
+              "locator": "本文第二、三节，touch.csv、gradients.csv 与 blind.py 的缓存分支",
+              "supports": "冻结和辅助损失提供的排查线索",
+              "transfer": "未证明训练因果，需同起点闭环验证"
+            },
+            {
+              "source_id": "H",
+              "locator": "§3.1 图2 和 §3.3，PDF 第4–6页",
+              "supports": "HIO 与 PPO 分开，速度和隐变量两条分支",
+              "transfer": "沿用分工，训练器细节及参数以本地为准"
+            }
+          ],
+          "gap": "1遍20步与5遍20步仍有单步批量和统计差。",
+          "test": "分别核对访问数、优化步数、归一化和 PPO 初始比率。",
+          "provenance": "proposed"
+        }
+      ],
+      "status": "provisional"
+    },
+    {
+      "id": "B",
+      "title": "分开定位估计器和动作网络",
+      "mechanism": "在同一个训练器内做历史编码器 × 动作网络的交叉对照。",
+      "difference": "通过结构对照分离容量、门控、脉冲和读出差异。",
+      "algorithm": "历史 MLP 或 GRSN 输出同格式3+16，动作端选 ELU 或 LIF。",
+      "inference": "四组都用同样的六帧和50 Hz，ELU单次前向，LIF保留8个内部 tick。",
+      "evaluation": "先测四组的交互，再针对落后模块做门控和阈值消融。",
+      "budget": "四组先单种子各做1000轮可行性检查，保留组按共用准则从零复验。",
+      "risks": [
+        "需要在同训练器补齐连续历史编码器。",
+        "等宽不等参数量，重复一组按实际有效参数匹配的实验。"
+      ],
+      "steps": [
+        {
+          "id": "B1",
+          "stage": "交叉对照",
+          "operation": "先增加 GRSN + ELU 同宽对照，再补 MLP + LIF、MLP + ELU，保留 GRSN + LIF。",
+          "inputs": "6×45 本体与统一辅助标签",
+          "outputs": "四组12维动作",
+          "objective": "统一 A 的 PPO、Lᵥ+λLₛ 和 AMP。",
+          "updates": "各组编码器单训，Actor 与 Critic 走 PPO。",
+          "initialization": "各自从零，用配对环境种子，不互换权重。",
+          "schedule": "沿用 A 确定的预算，先固定 Actor 宽度256/128，再单列512/256/128原生参照。",
+          "validation": "若两种编码器换 LIF 都下降，先查动作端。仅 GRSN 下降查历史端。只在组合时下降查耦合。",
+          "source_refs": [
+            {
+              "source_id": "H",
+              "locator": "§3.1 图2 和 §3.3，PDF 第4–6页",
+              "supports": "HIO 与 PPO 分开，速度和隐变量两条分支",
+              "transfer": "沿用分工，训练器细节及参数以本地为准"
+            },
+            {
+              "source_id": "G",
+              "locator": "§4.3 式16–18、表3",
+              "supports": "门控电流和脉冲复位的候选结构",
+              "transfer": "按作者实现取门输入，重新在 A1 比较"
+            },
+            {
+              "source_id": "D",
+              "locator": "本文第二、三节，touch.csv、gradients.csv 与 blind.py 的缓存分支",
+              "supports": "冻结和辅助损失提供的排查线索",
+              "transfer": "未证明训练因果，需同起点闭环验证"
+            }
+          ],
+          "gap": "目前同时改变了两个模块和容量。",
+          "test": "统计两条主效应与交互项，记录有效参数量、动作跳变和输出限幅。",
+          "provenance": "proposed"
+        },
+        {
+          "id": "B2",
+          "stage": "检验门和脉冲",
+          "operation": "固定动作端，用同软复位可学习 β 的无门 LIF、GRSN、GRU、同门连续输出对照。",
+          "inputs": "同长度历史，参数量匹配",
+          "outputs": "速度和16维 z",
+          "objective": "同 B1。连续对照逐项改用平滑发放、再取消复位，单独固定门。",
+          "updates": "估计器沿6帧展开反传，动作端统一。",
+          "initialization": "独立训练，使用同预算调参。",
+          "schedule": "先匹配宽度再匹配参数，等量学习率候选，按验证集选取。",
+          "validation": "同等表现时再比噪声、P99、能耗。",
+          "source_refs": [
+            {
+              "source_id": "G",
+              "locator": "§4.3 式16–18、表3",
+              "supports": "门控电流和脉冲复位的候选结构",
+              "transfer": "按作者实现取门输入，重新在 A1 比较"
+            },
+            {
+              "source_id": "R",
+              "locator": "§2.3 式5–8",
+              "supports": "连续更新门",
+              "transfer": "作为门控正对照，训练任务换为速度和隐变量预测"
+            }
+          ],
+          "gap": "不能从门控效果推出脉冲的必要性。",
+          "test": "若 GRU 同样好且成本更低，放弃独有优势说法。",
+          "provenance": "proposed"
+        }
+      ],
+      "status": "provisional"
+    },
+    {
+      "id": "C",
+      "title": "有条件地加入可持续的步态调整",
+      "mechanism": "保持单一主策略，用独立的短期状态调节动作。",
+      "difference": "引入跨控制周期状态，单独测试任务梯度路径，避免直接加整套专家。",
+      "algorithm": "新分支从当前45维和冻结的19维估计读入16维状态，输出12维受限残差。",
+      "inference": "mₜ=ρmₜ₋₁+(1−ρ)gₜ，动作均值 μ₀+0.1 tanh(Wmₜ)。每控制周期更新一次，按环境 done 清零。",
+      "evaluation": "仅在 B 证明现有策略已接近 ANN 且还有持续换步问题时试。",
+      "budget": "先做无记忆残差与连续状态，再做脉冲状态。每个候选先100轮稳定性检查。",
+      "risks": [
+        "延长记忆会放大误触发。",
+        "随机单帧 PPO 无法正确回传跨步状态。"
+      ],
+      "steps": [
+        {
+          "id": "C1",
+          "stage": "先辨认需要保持的信号",
+          "operation": "记录步态相位、重复碰阶和下一步承重。在固定编码器上用线性预测器比较最新帧、六帧、z、速度和脉冲。",
+          "inputs": "按回合划分的单障碍、连续楼梯与平地轨迹",
+          "outputs": "跨阶高和速度的可解码性",
+          "objective": "交叉熵预测未来400 ms是否稳定承重，按事件而非帧加权。",
+          "updates": "冻结策略，只训练离线线性头。",
+          "initialization": "按训练种子与场景隔离，用训练集拟合标准化。",
+          "schedule": "Adam 10⁻³，最多50轮，验证损失连续5轮未改善即停。这些均为建议值。",
+          "validation": "按相位、速度、腿别分层，并与去掉 z 的输入比较。",
+          "source_refs": [
+            {
+              "source_id": "L",
+              "locator": "图5、6，PDF 第10–12页",
+              "supports": "历史长度与受阻后的行为评估",
+              "transfer": "将单阶检查扩展到连续十级与单障碍"
+            },
+            {
+              "source_id": "N",
+              "locator": "第2093页",
+              "supports": "按摆动阶段区分受阻策略",
+              "transfer": "人体实验只用于设计分层"
+            }
+          ],
+          "gap": "有可读信息不等于策略使用了它。",
+          "test": "相位相近时置换 z，并与平地同时间干预比较。",
+          "provenance": "proposed"
+        },
+        {
+          "id": "C2",
+          "stage": "分开验证状态与梯度",
+          "operation": "先训练无记忆残差，再加连续衰减，最后换为门控脉冲状态。先固定主策略与估计器。",
+          "inputs": "连续序列及每环境初始状态",
+          "outputs": "动作残差和保持时间",
+          "objective": "PPO 裁剪目标优化残差，Critic 继续拟合回报。g 为连续编码或脉冲，ρ 初值0.95，读出限幅0.1均为建议值。",
+          "updates": "新分支参与 PPO，冻结估计器，缓存原始历史与状态，按时间重算。",
+          "initialization": "W 零初始化保持起始动作一致。",
+          "schedule": "Adam 10⁻⁴，连续32步截断，8步预热，终止掩码复位，行为策略旧 logp 固定。",
+          "validation": "验证状态重建误差，检验误触发、退出时间、承重和整梯成功率。",
+          "source_refs": [
+            {
+              "source_id": "G",
+              "locator": "§4.3 式16–18、表3",
+              "supports": "门控电流和脉冲复位的候选结构",
+              "transfer": "按作者实现取门输入，重新在 A1 比较"
+            },
+            {
+              "source_id": "L",
+              "locator": "图5、6，PDF 第10–12页",
+              "supports": "历史长度与受阻后的行为评估",
+              "transfer": "将单阶检查扩展到连续十级与单障碍"
+            },
+            {
+              "source_id": "D",
+              "locator": "本文第二、三节，touch.csv、gradients.csv 与 blind.py 的缓存分支",
+              "supports": "冻结和辅助损失提供的排查线索",
+              "transfer": "未证明训练因果，需同起点闭环验证"
+            }
+          ],
+          "gap": "还没有证据表明需要新增状态。",
+          "test": "若无记忆分支已能解释收益，撤回时序优势。若需单独验证第六点，固定结构，比较阻断与仅允许 PPO 小梯度进入最后读出，统一更新且不能复用脱图特征。",
+          "provenance": "proposed"
+        }
+      ],
+      "status": "provisional"
+    }
+  ],
+  "selected_scheme_id": null,
+  "selection_reason": "A 是排查建议，尚未由用户选定新的训练方案。",
+  "unresolved": [
+    "Isaac Lab 同场直梯复测和修订终止条件后的新基线",
+    "多种子非劣效验证",
+    "持续动态 z 的因果含义和相位匹配干预",
+    "同设备时延和能耗"
+  ],
+  "search_log": "sources.json",
+  "read_log": "sources.json"
+}

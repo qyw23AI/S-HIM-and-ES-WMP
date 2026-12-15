@@ -6,7 +6,7 @@
 
 本机 Isaac Lab，Go2，s_him_go2_b0_reflex_climb，32 个环境，每轮 24 步，种子 1。旧池训练一轮后加载该权重，在新池继续一轮。两次运行均为 passed，最终迭代为 2。控制台打印了变更警告，检查点内嵌的清单与每次落盘 JSON 一致。新池按默认值抽样，未改地形、控制器和网络结构。
 
-- [首轮原池](../../runs/amp-acceptance-1213/old/amp_manifest.json) · [续训新池](../../runs/amp-acceptance-1213/new/amp_manifest.json) · [续训报告](../../runs/amp-acceptance-1213/new/validation.json)
+- [首轮原池](../../runs/s_him/go2/01_amp_data/pool_acceptance/20261213_omni15_vs_proc11__accept/old/amp_manifest.json) · [续训新池](../../runs/s_him/go2/01_amp_data/pool_acceptance/20261213_omni15_vs_proc11__accept/new/amp_manifest.json) · [续训报告](../../runs/s_him/go2/01_amp_data/pool_acceptance/20261213_omni15_vs_proc11__accept/new/validation.json)
 - 两轮各预加载 8192 对状态。另以同一种子单独运行 200000 对 WMP30 预加载，平地 100140，上楼 69898，下楼 29962。观测有限，九个平地片段与旧池相应张量相同。旧池 11 段和 A1 楼梯池 16 段也通过加载。
 - 验证了 MuJoCo 运动学回放循环与场景构造，使用无窗口替身驱动，未进行真人目视验收。Isaac 无头日志有 Head_upper 等视觉 prim 引用告警。训练通过不代表视觉资产无误或楼梯跟踪达标。
 

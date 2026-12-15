@@ -1,0 +1,578 @@
+[
+ {
+  "source": "R3-ANN",
+  "start": 0,
+  "estimator": "R3-ANN",
+  "stage": "approach",
+  "n": 102,
+  "sum_sq": 0.6619230779907714
+ },
+ {
+  "source": "R3-ANN",
+  "start": 0,
+  "estimator": "R3-ANN",
+  "stage": "edge",
+  "n": 258,
+  "sum_sq": 0.8804019144882678
+ },
+ {
+  "source": "R3-ANN",
+  "start": 0,
+  "estimator": "R3",
+  "stage": "approach",
+  "n": 102,
+  "sum_sq": 6.769647532731904
+ },
+ {
+  "source": "R3-ANN",
+  "start": 0,
+  "estimator": "R3",
+  "stage": "edge",
+  "n": 258,
+  "sum_sq": 17.507903035236538
+ },
+ {
+  "source": "R3-ANN",
+  "start": 0,
+  "estimator": "R5",
+  "stage": "approach",
+  "n": 102,
+  "sum_sq": 9.406158211610169
+ },
+ {
+  "source": "R3-ANN",
+  "start": 0,
+  "estimator": "R5",
+  "stage": "edge",
+  "n": 258,
+  "sum_sq": 11.198171089177412
+ },
+ {
+  "source": "R3-ANN",
+  "start": 2,
+  "estimator": "R3-ANN",
+  "stage": "approach",
+  "n": 95,
+  "sum_sq": 0.49464150793762995
+ },
+ {
+  "source": "R3-ANN",
+  "start": 2,
+  "estimator": "R3-ANN",
+  "stage": "edge",
+  "n": 265,
+  "sum_sq": 0.9830889874777454
+ },
+ {
+  "source": "R3-ANN",
+  "start": 2,
+  "estimator": "R3",
+  "stage": "approach",
+  "n": 95,
+  "sum_sq": 6.405420891156423
+ },
+ {
+  "source": "R3-ANN",
+  "start": 2,
+  "estimator": "R3",
+  "stage": "edge",
+  "n": 265,
+  "sum_sq": 15.5222082451785
+ },
+ {
+  "source": "R3-ANN",
+  "start": 2,
+  "estimator": "R5",
+  "stage": "approach",
+  "n": 95,
+  "sum_sq": 8.561350497543184
+ },
+ {
+  "source": "R3-ANN",
+  "start": 2,
+  "estimator": "R5",
+  "stage": "edge",
+  "n": 265,
+  "sum_sq": 10.42676384185339
+ },
+ {
+  "source": "R3-ANN",
+  "start": 4,
+  "estimator": "R3-ANN",
+  "stage": "approach",
+  "n": 89,
+  "sum_sq": 0.5344718920444174
+ },
+ {
+  "source": "R3-ANN",
+  "start": 4,
+  "estimator": "R3-ANN",
+  "stage": "edge",
+  "n": 271,
+  "sum_sq": 0.897006423081715
+ },
+ {
+  "source": "R3-ANN",
+  "start": 4,
+  "estimator": "R3",
+  "stage": "approach",
+  "n": 89,
+  "sum_sq": 6.138405981042803
+ },
+ {
+  "source": "R3-ANN",
+  "start": 4,
+  "estimator": "R3",
+  "stage": "edge",
+  "n": 271,
+  "sum_sq": 16.76817443218619
+ },
+ {
+  "source": "R3-ANN",
+  "start": 4,
+  "estimator": "R5",
+  "stage": "approach",
+  "n": 89,
+  "sum_sq": 8.173465474262283
+ },
+ {
+  "source": "R3-ANN",
+  "start": 4,
+  "estimator": "R5",
+  "stage": "edge",
+  "n": 271,
+  "sum_sq": 11.899857676284636
+ },
+ {
+  "source": "R3-ANN",
+  "start": 6,
+  "estimator": "R3-ANN",
+  "stage": "approach",
+  "n": 86,
+  "sum_sq": 0.43099552428377763
+ },
+ {
+  "source": "R3-ANN",
+  "start": 6,
+  "estimator": "R3-ANN",
+  "stage": "edge",
+  "n": 274,
+  "sum_sq": 0.8491461022858002
+ },
+ {
+  "source": "R3-ANN",
+  "start": 6,
+  "estimator": "R3",
+  "stage": "approach",
+  "n": 86,
+  "sum_sq": 5.718396844983076
+ },
+ {
+  "source": "R3-ANN",
+  "start": 6,
+  "estimator": "R3",
+  "stage": "edge",
+  "n": 274,
+  "sum_sq": 17.3494861066792
+ },
+ {
+  "source": "R3-ANN",
+  "start": 6,
+  "estimator": "R5",
+  "stage": "approach",
+  "n": 86,
+  "sum_sq": 7.304393545520121
+ },
+ {
+  "source": "R3-ANN",
+  "start": 6,
+  "estimator": "R5",
+  "stage": "edge",
+  "n": 274,
+  "sum_sq": 12.135535854437393
+ },
+ {
+  "source": "R3",
+  "start": 0,
+  "estimator": "R3-ANN",
+  "stage": "approach",
+  "n": 90,
+  "sum_sq": 2.571834545095359
+ },
+ {
+  "source": "R3",
+  "start": 0,
+  "estimator": "R3-ANN",
+  "stage": "edge",
+  "n": 270,
+  "sum_sq": 2.9056110892679694
+ },
+ {
+  "source": "R3",
+  "start": 0,
+  "estimator": "R3",
+  "stage": "approach",
+  "n": 90,
+  "sum_sq": 1.365087221520319
+ },
+ {
+  "source": "R3",
+  "start": 0,
+  "estimator": "R3",
+  "stage": "edge",
+  "n": 270,
+  "sum_sq": 5.660129422537551
+ },
+ {
+  "source": "R3",
+  "start": 0,
+  "estimator": "R5",
+  "stage": "approach",
+  "n": 90,
+  "sum_sq": 11.331596409246579
+ },
+ {
+  "source": "R3",
+  "start": 0,
+  "estimator": "R5",
+  "stage": "edge",
+  "n": 270,
+  "sum_sq": 9.199056218512464
+ },
+ {
+  "source": "R3",
+  "start": 2,
+  "estimator": "R3-ANN",
+  "stage": "approach",
+  "n": 108,
+  "sum_sq": 2.86733886080575
+ },
+ {
+  "source": "R3",
+  "start": 2,
+  "estimator": "R3-ANN",
+  "stage": "edge",
+  "n": 252,
+  "sum_sq": 4.375581737234028
+ },
+ {
+  "source": "R3",
+  "start": 2,
+  "estimator": "R3",
+  "stage": "approach",
+  "n": 108,
+  "sum_sq": 2.2286938820800595
+ },
+ {
+  "source": "R3",
+  "start": 2,
+  "estimator": "R3",
+  "stage": "edge",
+  "n": 252,
+  "sum_sq": 9.153708419473583
+ },
+ {
+  "source": "R3",
+  "start": 2,
+  "estimator": "R5",
+  "stage": "approach",
+  "n": 108,
+  "sum_sq": 13.038643578063473
+ },
+ {
+  "source": "R3",
+  "start": 2,
+  "estimator": "R5",
+  "stage": "edge",
+  "n": 252,
+  "sum_sq": 17.04882997034905
+ },
+ {
+  "source": "R3",
+  "start": 4,
+  "estimator": "R3-ANN",
+  "stage": "approach",
+  "n": 81,
+  "sum_sq": 2.4371004853264004
+ },
+ {
+  "source": "R3",
+  "start": 4,
+  "estimator": "R3-ANN",
+  "stage": "edge",
+  "n": 279,
+  "sum_sq": 4.004789162681737
+ },
+ {
+  "source": "R3",
+  "start": 4,
+  "estimator": "R3",
+  "stage": "approach",
+  "n": 81,
+  "sum_sq": 1.5767545111515546
+ },
+ {
+  "source": "R3",
+  "start": 4,
+  "estimator": "R3",
+  "stage": "edge",
+  "n": 279,
+  "sum_sq": 9.389623495075247
+ },
+ {
+  "source": "R3",
+  "start": 4,
+  "estimator": "R5",
+  "stage": "approach",
+  "n": 81,
+  "sum_sq": 10.785213222040042
+ },
+ {
+  "source": "R3",
+  "start": 4,
+  "estimator": "R5",
+  "stage": "edge",
+  "n": 279,
+  "sum_sq": 13.16211532628948
+ },
+ {
+  "source": "R3",
+  "start": 6,
+  "estimator": "R3-ANN",
+  "stage": "approach",
+  "n": 62,
+  "sum_sq": 1.9798376676243439
+ },
+ {
+  "source": "R3",
+  "start": 6,
+  "estimator": "R3-ANN",
+  "stage": "edge",
+  "n": 298,
+  "sum_sq": 8.699718597501198
+ },
+ {
+  "source": "R3",
+  "start": 6,
+  "estimator": "R3",
+  "stage": "approach",
+  "n": 62,
+  "sum_sq": 0.9494596657166342
+ },
+ {
+  "source": "R3",
+  "start": 6,
+  "estimator": "R3",
+  "stage": "edge",
+  "n": 298,
+  "sum_sq": 11.637959570380218
+ },
+ {
+  "source": "R3",
+  "start": 6,
+  "estimator": "R5",
+  "stage": "approach",
+  "n": 62,
+  "sum_sq": 8.338068361911223
+ },
+ {
+  "source": "R3",
+  "start": 6,
+  "estimator": "R5",
+  "stage": "edge",
+  "n": 298,
+  "sum_sq": 18.489311157575237
+ },
+ {
+  "source": "R5",
+  "start": 0,
+  "estimator": "R3-ANN",
+  "stage": "approach",
+  "n": 83,
+  "sum_sq": 2.374117237041392
+ },
+ {
+  "source": "R5",
+  "start": 0,
+  "estimator": "R3-ANN",
+  "stage": "edge",
+  "n": 277,
+  "sum_sq": 6.212649998092628
+ },
+ {
+  "source": "R5",
+  "start": 0,
+  "estimator": "R3",
+  "stage": "approach",
+  "n": 83,
+  "sum_sq": 2.807467722670209
+ },
+ {
+  "source": "R5",
+  "start": 0,
+  "estimator": "R3",
+  "stage": "edge",
+  "n": 277,
+  "sum_sq": 21.423015475844046
+ },
+ {
+  "source": "R5",
+  "start": 0,
+  "estimator": "R5",
+  "stage": "approach",
+  "n": 83,
+  "sum_sq": 1.616692405199646
+ },
+ {
+  "source": "R5",
+  "start": 0,
+  "estimator": "R5",
+  "stage": "edge",
+  "n": 277,
+  "sum_sq": 14.770963891838628
+ },
+ {
+  "source": "R5",
+  "start": 2,
+  "estimator": "R3-ANN",
+  "stage": "approach",
+  "n": 77,
+  "sum_sq": 2.1240906236848076
+ },
+ {
+  "source": "R5",
+  "start": 2,
+  "estimator": "R3-ANN",
+  "stage": "edge",
+  "n": 198,
+  "sum_sq": 6.175704571326344
+ },
+ {
+  "source": "R5",
+  "start": 2,
+  "estimator": "R3",
+  "stage": "approach",
+  "n": 77,
+  "sum_sq": 2.6580413822952464
+ },
+ {
+  "source": "R5",
+  "start": 2,
+  "estimator": "R3",
+  "stage": "edge",
+  "n": 198,
+  "sum_sq": 15.057511072390149
+ },
+ {
+  "source": "R5",
+  "start": 2,
+  "estimator": "R5",
+  "stage": "approach",
+  "n": 77,
+  "sum_sq": 1.5407696276089329
+ },
+ {
+  "source": "R5",
+  "start": 2,
+  "estimator": "R5",
+  "stage": "edge",
+  "n": 198,
+  "sum_sq": 8.952554049716227
+ },
+ {
+  "source": "R5",
+  "start": 4,
+  "estimator": "R3-ANN",
+  "stage": "approach",
+  "n": 143,
+  "sum_sq": 2.937411768169876
+ },
+ {
+  "source": "R5",
+  "start": 4,
+  "estimator": "R3-ANN",
+  "stage": "edge",
+  "n": 217,
+  "sum_sq": 3.2130787465483346
+ },
+ {
+  "source": "R5",
+  "start": 4,
+  "estimator": "R3",
+  "stage": "approach",
+  "n": 143,
+  "sum_sq": 4.991006714266163
+ },
+ {
+  "source": "R5",
+  "start": 4,
+  "estimator": "R3",
+  "stage": "edge",
+  "n": 217,
+  "sum_sq": 24.64125491333656
+ },
+ {
+  "source": "R5",
+  "start": 4,
+  "estimator": "R5",
+  "stage": "approach",
+  "n": 143,
+  "sum_sq": 6.151075602071256
+ },
+ {
+  "source": "R5",
+  "start": 4,
+  "estimator": "R5",
+  "stage": "edge",
+  "n": 217,
+  "sum_sq": 9.502270882861222
+ },
+ {
+  "source": "R5",
+  "start": 6,
+  "estimator": "R3-ANN",
+  "stage": "approach",
+  "n": 65,
+  "sum_sq": 1.7769675876119373
+ },
+ {
+  "source": "R5",
+  "start": 6,
+  "estimator": "R3-ANN",
+  "stage": "edge",
+  "n": 295,
+  "sum_sq": 5.275570899128075
+ },
+ {
+  "source": "R5",
+  "start": 6,
+  "estimator": "R3",
+  "stage": "approach",
+  "n": 65,
+  "sum_sq": 2.2192737415324952
+ },
+ {
+  "source": "R5",
+  "start": 6,
+  "estimator": "R3",
+  "stage": "edge",
+  "n": 295,
+  "sum_sq": 21.113807384459776
+ },
+ {
+  "source": "R5",
+  "start": 6,
+  "estimator": "R5",
+  "stage": "approach",
+  "n": 65,
+  "sum_sq": 1.3046083142030989
+ },
+ {
+  "source": "R5",
+  "start": 6,
+  "estimator": "R5",
+  "stage": "edge",
+  "n": 295,
+  "sum_sq": 13.543589946373213
+ }
+]

@@ -14,7 +14,7 @@
 
 ## 新实验先看这里
 
-[Go2 主基线](go2/e02_main_baselines.md) · [Go2 消融](go2/ablations.md) · [Go2 全部运行](../../runs/s_him/go2/README.md) · [A1 历史批次](a1/e02_main_baselines.md) · [验收清单](acceptance.md)
+[Go2 主基线](go2/03_baselines/e02_main_baselines.md) · [Go2 消融](go2/04_ablations/ablations.md) · [Go2 全部运行](../../runs/s_him/go2/README.md) · [A1 历史批次](a1/e02_main_baselines.md) · [验收清单](acceptance.md)
 
 在总仓根目录和 himloco 环境运行 [训练入口](../../scripts/train_shim.py)。以下命令只检查任务默认配置，不启动仿真，不新建结果目录。它默认选用 15 段池，不能直接作为[下一轮对齐实验](progress.md#next)的启动命令。
 

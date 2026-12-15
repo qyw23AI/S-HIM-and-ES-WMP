@@ -3,6 +3,16 @@ S-HIM,s_him_a1_b0_reflex_climb,a1,a1_procedural_stair_omni,task default,scripts/
 S-HIM,himloco_a1_b0_reflex_climb,a1,a1_procedural_stair_omni,task default,scripts/bench_blind.py
 S-HIM,s_him_go2_b0_reflex_climb,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
 S-HIM,himloco_go2_b0_reflex_climb,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
+S-HIM,s_him_go2_b0_upstream,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
+S-HIM,himloco_go2_b0_upstream,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
+S-HIM,s_him_go2_b0_diag,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
+S-HIM,himloco_go2_b0_diag,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
+S-HIM,s_him_go2_b0_linz15,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
+S-HIM,himloco_go2_b0_linz15,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
+S-HIM,s_him_go2_b0_clear_soft,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
+S-HIM,himloco_go2_b0_clear_soft,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
+S-HIM,s_him_go2_b0_upstream_diag,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
+S-HIM,himloco_go2_b0_upstream_diag,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
 S-HIM,s_him_go2_b0_h8,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
 S-HIM,himloco_go2_b0_h8,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
 S-HIM,s_him_go2_b0_h12,go2,go2_omni_stairs_v1,task default,scripts/bench_blind.py
@@ -70,7 +80,6 @@ supermimic,wblwbl_dog_v1_physx_wmp_stair_gap_ramp,wblwbl_dog_v1,split:wblwbl_dog
 robocon2027_sim_control,gogowblwbl_normal_10000,gogowblwbl,replay,6,deploy_cpp/skills/trackerlab/normal/models/gogowblwbl/gogowblwbl_normal_10000.amp_clips
 robocon2027_sim_control,gogowblwbl_single_bridge_10142,gogowblwbl,replay,5,deploy_cpp/skills/trackerlab/single_bridge/models/gogowblwbl/gogowblwbl_single_bridge_10142.amp_clips
 robocon2027_sim_control,gogowblwbl_stepping_stones_trot_10000,gogowblwbl,replay,5,deploy_cpp/skills/trackerlab/stepping_stones/models/gogowblwbl/gogowblwbl_stepping_stones_trot_10000.amp_clips
-robocon2027_sim_control,gogowblwbl_wmp_20000,gogowblwbl,replay,4,deploy_cpp/skills/wmp/depth_64x64/models/gogowblwbl/gogowblwbl_wmp_20000.amp_clips
 robocon2027_sim_control,gogowblwbl_wmp_20261210_7800,gogowblwbl,replay,6,deploy_cpp/skills/wmp/depth_64x64/models/gogowblwbl/gogowblwbl_wmp_20261210_7800.amp_clips
 WMP,a1_amp (Gym),a1,a1_amp,4,legged_gym/scripts/train.py
 main,bench_fully_snn_amp,a1,a1_author,author preset,scripts/bench_fully_snn_amp.py
