@@ -66,8 +66,8 @@ class HIMLocoGo2B0CfgPPO(SHIMGo2B0CfgPPO):
     """Select the native HIMLoco ANN on Go2 B0 with a fixed learning rate.
 
     --- [教学导读] ---
-    上游 HIMPPO 的 KL 下限硬编码为 1e-5 且不可配置，冷启动容易被连续 /1.5 砍死；
-    ANN 基线改用固定 8e-4，S-HIM 仍用自适应 + 5e-5，差异在实验记录中注明。
+    历史 ANN 基线使用固定 8e-4，S-HIM 使用自适应 + 5e-5。
+    新实验可显式切回 ANN 自适应调度，并通过命令行覆盖原生下限 1e-5。
     """
 
     class algorithm(SHIMGo2B0CfgPPO.algorithm):

@@ -211,7 +211,7 @@ class PopSANActor(nn.Module):
 
     --- [教学导读] ---
     本类复现并改进了 `FullySNNforLeggedRobots` / `PopSAN` 的群体编码脉冲 Actor，用于与 `LIFActor` 进行同环境横向消融：
-    - 注意：在 `S-HIM` 短训对比实验（见 `docs/S-HIM第一次大范围短训方向总结.md`）中发现，当输入已经包含 `GRSN` 二值潜变量时，再套一层高斯 `PopEncoder` 会引入维度膨胀与梯度衰减，因此在单阶段 `S-HIM` 主线中 `LIFActor` 表现显著优于 `PopSANActor`，但保留 `PopSANActor` 作为关键消融对照。
+    - 注意：在 `S-HIM` 短训对比实验（见 `docs/_archive/S-HIM-early/S-HIM第一次大范围短训方向总结.md`）中发现，当输入已经包含 `GRSN` 二值潜变量时，再套一层高斯 `PopEncoder` 会引入维度膨胀与梯度衰减，因此在单阶段 `S-HIM` 主线中 `LIFActor` 表现显著优于 `PopSANActor`，但保留 `PopSANActor` 作为关键消融对照。
     """
 
     def __init__(self, inputs, actions, widths, population=10, ticks=5, en_pop_dim=10,

@@ -54,7 +54,7 @@ class SHIMGo2RoughCfg(SHIMGo2HeightCfg):
     - `hip_reduction = 1.0`：A1 主线为 1.0；WTW 的 0.5 属于另一套动作约定，不混用；
     - `action_scale = 0.25 / decimation = 4`：两者本来就与官方相同；
     - 出生高度 `0.42 m`：与 A1 主线一致，落地后由高度奖励收敛到 0.30 m 目标站高。
-    官方 20/0.5 与 0.34 m 的记录保留在 `docs/Go2迁移待确认.md`，便于真机部署时回查。
+    官方 20/0.5 与 0.34 m 的记录保留在 `docs/S-HIM/go2/migration_notes.md`，便于真机部署时回查。
     """
 
     class asset(SHIMGo2HeightCfg.asset):

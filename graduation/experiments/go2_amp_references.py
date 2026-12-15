@@ -177,12 +177,131 @@ def prepare(root, stairs, trackerlab):
     return receipt
 
 
+def retarget_stair_height(rows, mjcf, lift):
+    """Raise the nominal stair stance while preserving frozen world-space foot paths.
+
+    --- [教学导读] ---
+    先固定每帧四足的世界坐标，再按关节行程求机身升高的上界。支撑腿遇到伸展极限时，
+    以相邻帧的可行高度平滑过渡，保留原踏面、落脚位置和摆脚净空。
+    """
+    import mujoco
+    from scipy.ndimage import gaussian_filter1d, minimum_filter1d
+    from scipy.optimize import least_squares
+
+    model = mujoco.MjModel.from_xml_path(str(mjcf))
+    data = mujoco.MjData(model)
+    joints = [model.joint(name).id for name in JOINTS]
+    positions = model.jnt_qposadr[joints]
+    limits = model.jnt_range[joints].T
+    lower, upper = limits
+    feet = [model.geom(name).id for name in LEGS]
+
+    def solve(row, height, target):
+        data.qpos[:7] = row[[0, 1, 2, 6, 3, 4, 5]]
+        data.qpos[2] = height
+
+        def residual(q):
+            data.qpos[positions] = q
+            mujoco.mj_kinematics(model, data)
+            return (data.geom_xpos[feet] - target).ravel()
+
+        result = least_squares(residual, np.clip(row[7:], lower + 1e-8, upper - 1e-8),
+                               bounds=limits, gtol=1e-10)
+        return result.x, float(np.max(np.abs(result.fun)))
+
+    targets, heights = [], []
+    for row in rows:
+        data.qpos[:7] = row[[0, 1, 2, 6, 3, 4, 5]]
+        data.qpos[positions] = row[7:]
+        mujoco.mj_kinematics(model, data)
+        target = data.geom_xpos[feet].copy()
+        targets.append(target)
+        _, error = solve(row, row[2] + lift, target)
+        lo = lift if error <= .0005 else 0.
+        hi = lift
+        while hi - lo > .0002:
+            mid = (lo + hi) / 2
+            _, error = solve(row, row[2] + mid, target)
+            if error <= .0005:
+                lo = mid
+            else:
+                hi = mid
+        heights.append(lo)
+
+    # [教学] 平滑窗口内先取最低可行升量，滤波后仍不超过对应帧的关节可达上界。
+    applied = gaussian_filter1d(minimum_filter1d(heights, size=17), sigma=2., radius=8)
+    result = rows.copy()
+    result[:, 2] += applied
+    errors = []
+    for row, original, target in zip(result, rows, targets):
+        row[7:], error = solve(original, row[2], target)
+        errors.append(error)
+    if max(errors) > .001 or np.max(np.abs(np.diff(result[:, 7:], axis=0))) / DT > 30:
+        raise ValueError("Retargeted stair reference exceeds the foothold error or joint speed limit")
+    if not np.isclose(applied[0], lift, atol=1e-6):
+        raise ValueError("Nominal stand height is unreachable on the launch platform")
+    return result, {"ik_max_error_m": max(errors), "min_height_offset_m": float(min(applied)),
+                    "max_height_offset_m": float(max(applied)),
+                    "reach_limited_frames": int(np.count_nonzero(applied < lift - .0002))}
+
+
+def prepare_height_variant(output, flat_source, stair_source, trackerlab, base_height):
+    """Derive new references from the verified flat and stair snapshots.
+
+    --- [教学导读] ---
+    平地重新按站高求逆解，楼梯以同一站高起步并遵守四足可达约束。
+    为热启核对保留每段父参考哈希，所有新文件只写入独立目录。
+    """
+    if not np.isfinite(base_height) or base_height <= .30:
+        raise ValueError("A height variant must be higher than the frozen 0.30 m source")
+    output.mkdir(parents=True, exist_ok=False)
+    flat = {name: frames[:, :19] for name, _, _, frames in
+            synthesize_go2_procedural_omni(DT, base_height=base_height)}
+    for source, stairs in ((flat_source, False), (stair_source, True)):
+        destination = output / source.name
+        destination.mkdir()
+        manifest = json.loads((source / "references.json").read_text())
+        manifest["base_height_target"] = base_height
+        manifest["parent_manifest_sha256"] = digest(source / "references.json")
+        manifest["motions"] = {motion.id: manifest["motions"][motion.id]
+                               for motion in MOTIONS if bool(motion.riser) == stairs}
+        for motion in MOTIONS:
+            if motion.id not in manifest["motions"]:
+                continue
+            stem = motion.id
+            csv, config = (source / f"{stem}{suffix}" for suffix in (".csv", ".json"))
+            record = manifest["motions"][stem]
+            if digest(csv) != record["csv_sha256"] or digest(config) != record["config_sha256"]:
+                raise ValueError(f"Frozen source hash mismatch for {stem}")
+            original = np.loadtxt(csv, delimiter=",")
+            frames = flat[motion.source] if not motion.riser else None
+            if motion.riser:
+                frames, metrics = retarget_stair_height(original, trackerlab / ASSET_MJCF, base_height - .30)
+                record.update(metrics)
+            if frames.shape != original.shape or not np.allclose(frames[:, :2], original[:, :2], atol=1e-7):
+                raise ValueError(f"Reference clock or horizontal path changed for {stem}")
+            record["parent_csv_sha256"] = record["csv_sha256"]
+            np.savetxt(destination / csv.name, frames, delimiter=",", fmt="%.10f")
+            (destination / config.name).write_bytes(config.read_bytes())
+            record["csv_sha256"] = digest(destination / csv.name)
+        write_json(destination / "references.json", manifest)
+
+
 if __name__ == "__main__":
     import argparse
 
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("output", type=Path)
-    parser.add_argument("--stairs", type=Path, required=True)
+    parser.add_argument("--stairs", type=Path)
     parser.add_argument("--trackerlab", type=Path, required=True)
+    parser.add_argument("--base-height-target", type=float, default=.30)
+    parser.add_argument("--flat-source", type=Path)
+    parser.add_argument("--stair-source", type=Path)
     args = parser.parse_args()
-    prepare(args.output, args.stairs, args.trackerlab)
+    if args.flat_source and args.stair_source and args.stairs is None:
+        prepare_height_variant(args.output, args.flat_source, args.stair_source, args.trackerlab,
+                               args.base_height_target)
+    elif args.stairs and not (args.flat_source or args.stair_source) and args.base_height_target == .30:
+        prepare(args.output, args.stairs, args.trackerlab)
+    else:
+        parser.error("Provide --stairs for the historical recipe, or both frozen sources for a height variant")

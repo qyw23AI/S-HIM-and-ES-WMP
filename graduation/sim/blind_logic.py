@@ -7,6 +7,52 @@
 import torch
 
 
+def configure_blind_rewards(cfg, args):
+    """Apply optional reward overrides to a single task configuration.
+
+    --- [教学导读] ---
+    干预限定在奖励计算。CLI 与运行时共用该入口，预检记录的权重就是仿真使用的权重。
+    开启垂向地形适配时，平地基准固定为 -2.0，台阶放宽由奖励函数逐环境计算。
+    站高覆盖只改变基座高度的奖励目标，不改复位高度和策略输入。
+    """
+    scales = cfg.rewards.scales
+    for name in ("diagonal_trot", "stumble"):
+        value = getattr(args, name, None)
+        if value is not None:
+            setattr(scales, name, value)
+    height = getattr(args, "base_height_target", None)
+    if height is not None:
+        if cfg.asset.name != "go2":
+            raise ValueError("Base-height target override is supported only for Go2")
+        cfg.rewards.base_height_target = height
+    adaptive = getattr(args, "terrain_adaptive_lin_vel_z", None)
+    if adaptive is not None:
+        cfg.rewards.terrain_adaptive_lin_vel_z = adaptive
+    if getattr(cfg.rewards, "terrain_adaptive_lin_vel_z", False):
+        if cfg.terrain.mesh_type != "plane" and not cfg.terrain.measure_heights:
+            raise ValueError("Terrain-adaptive lin_vel_z requires privileged height measurements")
+        scales.lin_vel_z = -2.0
+
+
+def terrain_adaptive_lin_vel_z(self):
+    """Scale squared vertical body velocity in locally rough terrain.
+
+    The configured coefficient is -2.0. A local height span of at least
+    0.03 m selects the multiplier 0.4, yielding an effective -0.8.
+
+    --- [教学导读] ---
+    使用特权网格的最大最小高差识别台阶及明显起伏。平坦台阶平台仍维持原惩罚，
+    跨阶时乘以 0.4 允许机身抬升；奖励汇总仍负责乘控制周期 dt。
+    高程只参与训练奖励，Actor 始终使用原有盲走历史。
+    """
+    cost = self.base_lin_vel[:, 2].square()
+    if self.cfg.terrain.mesh_type == "plane":
+        return cost
+    heights = self.measured_heights
+    rough = heights.amax(dim=1) - heights.amin(dim=1) >= 0.03
+    return torch.where(rough, 0.4 * cost, cost)
+
+
 def diagonal_trot(self):
     """Score diagonal support while moving, with a quarter weight on rough ground.
 

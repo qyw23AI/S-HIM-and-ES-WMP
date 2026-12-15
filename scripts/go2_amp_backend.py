@@ -224,6 +224,10 @@ def guarded_runner(cache):
         raise RuntimeError("Unexpected TrackerLab runner revision")
     code = source.read_text()
     changes = [
+        ('    if start_it >= args.iterations:',
+         '    if args.warmstart:\n'
+         '        start_it = load_warmstart(args, wm, pi, critic, mdp.cfg)\n'
+         '    if start_it >= args.iterations:'),
         ('    with (Path(args.log_dir) / "motion_library.json")',
          '    motion = training_library(motion, kin, args, Path(__file__).parent)\n'
          '    with (Path(args.log_dir) / "motion_library.json")'),
@@ -248,6 +252,7 @@ def guarded_runner(cache):
     module.bootstrap_value = bootstrap_value
     module.training_library = training_library
     module.monitor_loss = monitor_loss
+    module.load_warmstart = load_warmstart
     spec.loader.exec_module(module)
     return module
 
@@ -356,6 +361,31 @@ def train(args, trackerlab, cache, parity):
         if motion.riser <= 0 or "first_riser_x" not in json.loads((config.parent / "references.json").read_text()):
             raise ValueError("Ascent shaping requires the reviewed launch platform and positive stairs")
     restored = None
+    if args.warmstart:
+        checkpoint = torch.load(args.warmstart, map_location="cpu", weights_only=False)
+        reference = Path(args.motion_config)
+        manifest = json.loads((reference.parent / "references.json").read_text())
+        parent_reference = manifest["motions"][reference.stem]["parent_csv_sha256"]
+        verify_checkpoint(checkpoint, parent_reference, args.dynamics_sha256)
+        parent = checkpoint["args"]
+        if not manifest["base_height_target"] > .30 or args.reference_sha256 == parent_reference:
+            raise ValueError("Warm start requires a new, height-retargeted reference")
+        if any(parent.get(key) != getattr(args, key) for key in ("recipe", "gamma", "num_envs", "lr_decay_iters")):
+            raise ValueError("Warm-start recipe, discount, environment count or decay differs")
+        for key in ("world_footholds", "ascent_clearance", "bootstrap_reference"):
+            if bool(parent.get(key)) != getattr(args, key):
+                raise ValueError(f"Warm-start setting must match the parent: {key}")
+        if Path(args.resume or args.warmstart).resolve().is_relative_to(Path(args.log_dir).resolve()):
+            raise ValueError("Warm-start output must be separate from its parent checkpoint")
+        args.warmstart_provenance = {
+            "source": args.warmstart, "checkpoint_sha256": digest(args.warmstart),
+            "parent_reference_sha256": parent_reference, "parent_iteration": checkpoint["iteration"],
+            "reference_sha256": args.reference_sha256, "base_height_target": manifest["base_height_target"],
+            "restored_models": [name for name in ("pi", "wm", "critic") if name in checkpoint],
+            "optimizer_state": "fresh", "replay_buffer": "fresh",
+        }
+        restored = parent.get("stair_curriculum_levels")
+        del checkpoint
     if args.resume:
         checkpoint = torch.load(args.resume, map_location="cpu", weights_only=False)
         verify_checkpoint(checkpoint, args.reference_sha256, args.dynamics_sha256)
@@ -377,11 +407,11 @@ def train(args, trackerlab, cache, parity):
         args.high_loss_windows = checkpoint["args"]["high_loss_windows"]
         args.initialization = checkpoint["args"].get("initialization")
         restored = checkpoint["args"].get("stair_curriculum_levels")
-        if restored is not None and (restored.shape != (args.num_envs,) or restored.dtype != torch.long or
-                                     bool(((restored < 0) | (restored > 5)).any())):
-            raise ValueError("Stair start curriculum state is malformed or has a different environment count")
+    if restored is not None and (restored.shape != (args.num_envs,) or restored.dtype != torch.long or
+                                 bool(((restored < 0) | (restored > 5)).any())):
+        raise ValueError("Stair start curriculum state is malformed or has a different environment count")
     args.launch_probe_fraction = launch_fraction(
-        args.launch_probe_fraction, checkpoint["args"] if args.resume else {},
+        args.launch_probe_fraction, checkpoint["args"] if args.resume else parent if args.warmstart else {},
         Path(args.motion_config).stem, bool(args.resume and Path(args.log_dir).resolve() == Path(args.resume).resolve().parent))
     configured = setup("train", args, trackerlab, Path(args.motion_config), cache, parity, restored_levels=restored)
     app, _, tracking, launch, make_sim = configured
@@ -392,7 +422,7 @@ def train(args, trackerlab, cache, parity):
     if module.flat_task:
         task.max_episode_steps = 1000
 
-    if args.bootstrap_reference and not args.resume:
+    if args.bootstrap_reference and not (args.resume or args.warmstart):
         from graduation.experiments.go2_amp_bootstrap import seed_policy
 
         if not Path(args.motion_config).stem.startswith("F"):
@@ -413,6 +443,29 @@ def verify_checkpoint(checkpoint, reference, parity):
     settings = checkpoint["args"]
     if settings["task"] != "go2" or settings["reference_sha256"] != reference or settings["dynamics_sha256"] != parity:
         raise ValueError("Checkpoint dynamics or single-motion reference identity changed")
+
+
+def load_warmstart(args, wm, pi, critic, reward_cfg):
+    """Restore compatible model weights on a changed reference with fresh optimizers.
+
+    --- [教学导读] ---
+    新目标改变了回报与采样分布，统一重置 Adam 和回放池。父权重保留的价值模型
+    可以一并加载，发布版没有价值模型时由新训练拟合。轮号沿用父断点以保持调度位置。
+    """
+    from dataclasses import asdict
+    import torch
+
+    checkpoint = torch.load(args.warmstart, map_location="cpu", weights_only=False)
+    if checkpoint["reward_cfg"] != asdict(reward_cfg):
+        raise ValueError("Warm-start reward must match the parent")
+    for key in ("obs_mode", "goal_frames", "hist", "action_limit", "bounded_critic"):
+        if checkpoint["args"][key] != getattr(args, key):
+            raise ValueError(f"Warm-start architecture must match the parent: {key}")
+    wm.load_state_dict(checkpoint["wm"])
+    pi.load_state_dict(checkpoint["pi"])
+    if "critic" in checkpoint:
+        critic.load_state_dict(checkpoint["critic"])
+    return checkpoint["iteration"]
 
 
 def screening_jobs(options):
@@ -518,6 +571,7 @@ def training_args(options):
     return argparse.Namespace(task="go2", device="cuda:0", headless=True, num_envs=n,
         iterations=steps, seed=options.seed, motion_config=str(options.motion_config.resolve()), motion_dir=None,
         log_dir=str(options.output.resolve()), resume=str(options.resume.resolve()) if options.resume else None,
+        warmstart=str(options.warmstart.resolve()) if options.warmstart else None,
         env_spacing=7., obs_mode="relative_orientation", reset_noise=False, friction_range=(.9, 1.1),
         joint_offset_range=0., com_offset_range=(0., 0., 0.), max_minutes=0., stop_file=None,
         buffer_steps=1000 if n == 4096 else 256, utd=.4, horizon=32, goal_frames=10, hist=10,
@@ -548,7 +602,9 @@ def main():
     sub.add_argument("--reference", action="store_true")
     sub = commands.choices["train"]
     sub.add_argument("--parity", type=Path, required=True)
-    sub.add_argument("--resume", type=Path)
+    source = sub.add_mutually_exclusive_group()
+    source.add_argument("--resume", type=Path)
+    source.add_argument("--warmstart", type=Path, help="Load parent model weights for a verified height variant")
     sub.add_argument("--checkpoint-every", type=int, default=250)
     sub.add_argument("--wm-only-iters", type=int, default=500)
     sub.add_argument("--iterations", type=int, required=True)

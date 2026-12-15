@@ -154,7 +154,8 @@ def test_canonical_alignment_layout_and_variant_isolation(assets):
         "--change", "swap_temperature=3.0, swap_reduction=mean",
         "--method", "shim", "--amp", "on", "--amp-motion-set", "go2_supermimic_v1",
         "--seed", "1", "--iterations", "10", "--swap-temperature", "3.0",
-        "--swap-reduction", "mean", "--no-actor-intra-feedback", "--dry-run",
+        "--swap-reduction", "mean", "--no-actor-intra-feedback",
+        "--actor-widths", "512,256", "--estimator-width", "128", "--log-std-lr-scale", "1.0", "--dry-run",
     ]
     _, a0_args, a0_info, a0_cfg, a0_train = plan(a0_argv, assets)
     _, a6_args, a6_info, a6_cfg, a6_train = plan(a6_argv, assets)
@@ -171,3 +172,8 @@ def test_canonical_alignment_layout_and_variant_isolation(assets):
             (a6_args.out / "validation.json").write_text(json.dumps({"status": "passed", "results": []}))
         (a0_args.out / "validation.json").write_text(json.dumps({"status": "passed", "results": []}))
     assert "Align SwAV temperature and mean reduction" in (a6_args.out / "README.md").read_text()
+    manifest = json.loads((a6_args.out / "manifest.json").read_text())
+    resolved = json.loads((a6_args.out / "config_resolved.json").read_text())["arguments"]
+    assert manifest["actor_widths"] == resolved["actor_widths"] == [512, 256]
+    assert manifest["estimator_width"] == resolved["estimator_width"] == 128
+    assert manifest["ppo"]["log_std_lr_scale"] == resolved["log_std_lr_scale"] == 1.0

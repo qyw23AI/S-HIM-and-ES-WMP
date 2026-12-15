@@ -7,7 +7,7 @@
 from .common import synthesize_omni
 
 
-def synthesize_go2_procedural_omni(dt=0.02):
+def synthesize_go2_procedural_omni(dt=0.02, *, base_height=0.30):
     """Generate Go2 canonical AMP clips using Unitree URDF link lengths.
 
     --- [教学导读] ---
@@ -15,7 +15,7 @@ def synthesize_go2_procedural_omni(dt=0.02):
     0.30 m 与 Go2 奖励目标高度一致，作为本项目盲走与 AMP 的统一参考站高。
     合成参考仍是运动学先验，须通过 Go2 动力学回放核验可执行性。
     """
-    return synthesize_omni(dt, robot="go2", base_height=0.30)
+    return synthesize_omni(dt, robot="go2", base_height=base_height)
 
 
 STAIRS = {

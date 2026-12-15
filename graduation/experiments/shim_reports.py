@@ -125,6 +125,8 @@ def report(out):
         lines.extend([f'**Resume from**: `{info["resume_from"]}`', ""])
     if info.get("change_vs_baseline"):
         lines.extend([f'**Change vs baseline**: {info["change_vs_baseline"]}', ""])
+    if info.get("hostname") and info.get("git_commit"):
+        lines.extend([f'Host `{info["hostname"]}` · Git `{info["git_commit"]}`', ""])
     if info["robot"] == "a1" and out.name == "archive_reflex":
         lines.extend(["Historical A1 contact target: base. Body collision: trunk. Reset counts are not fall rates.", ""])
     if task in TASKS:

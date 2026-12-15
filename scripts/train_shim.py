@@ -17,7 +17,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from graduation.experiments.shim_runs import check_existing, inspect_task, record_run
+from graduation.experiments.shim_runs import check_existing, inspect_task, record_run, snapshot
 from graduation.paths import ROOT
 from scripts.bench_blind import execute, parse_args, run
 
@@ -102,17 +102,20 @@ def plan(argv, runs=None):
     parser.add_argument("--eval", action="store_true")
     parser.add_argument("--repeat", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--dry-run-config", type=Path, help="Write the resolved preflight configuration to this file")
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--stage", type=int, choices=(4,), default=4)
     parser.add_argument("--rma-phase", choices=("policy", "adaptation", "joint"), default="joint")
     parser.add_argument("--snn-fusion", choices=("off", "lif", "grsn", "both"), default="off")
+    parser.add_argument("--actor-widths", nargs="+", help="Actor hidden widths separated by spaces or commas")
     ints = ("steps", "num-envs", "checkpoint-interval", "diagnostics-interval", "aux-samples",
-            "aux-epochs", "aux-accumulation")
+            "aux-epochs", "aux-accumulation", "estimator-width")
     floats = ("learning-rate", "aux-learning-rate", "max-grad-norm", "aux-max-grad-norm", "swap-temperature",
-              "desired-kl", "entropy-coef", "amp-reward-coef")
+              "desired-kl", "entropy-coef", "amp-reward-coef", "lr-min", "max-lr", "diagonal-trot", "stumble",
+              "log-std-lr-scale", "base-height-target")
     strings = ("lr-schedule", "swap-reduction", "target-mode")
-    bool_opts = ("actor-intra-feedback", "ppo-rollout-features")
-    flags = ("snn-temporal", "snn-cuda-graphs", "snn-defer-sync", "eval")
+    bool_opts = ("actor-intra-feedback", "ppo-rollout-features", "terrain-adaptive-lin-vel-z")
+    flags = ("snn-temporal", "snn-cuda-graphs", "snn-defer-sync", "no-max-action-std", "eval")
     for name in ints:
         parser.add_argument("--" + name, type=int)
     for name in floats:
@@ -129,6 +132,8 @@ def plan(argv, runs=None):
         parser.error("Expected nonnegative seed and positive run sizes")
     if opts.eval and opts.amp == "on":
         parser.error("Evaluation requires --amp off")
+    if opts.dry_run_config and not opts.dry_run:
+        parser.error("--dry-run-config requires --dry-run")
 
     if opts.experiment:
         default_cat, default_topic, default_variant = EXPERIMENTS[opts.experiment]
@@ -173,6 +178,10 @@ def plan(argv, runs=None):
         probe_raw += ["--amp-motion-set", opts.amp_motion_set]
     if opts.checkpoint:
         probe_raw += ["--checkpoint", str(opts.checkpoint.resolve(strict=True))]
+    if opts.actor_widths:
+        # [教学] 管理入口接受逗号简写，低层入口统一解析为空格分隔的整数。
+        widths = [width for token in opts.actor_widths for width in token.split(",")]
+        probe_raw += ["--actor-widths", *widths]
     for name in (*ints, *floats, *strings):
         value = getattr(opts, name.replace("-", "_"))
         if value is not None:
@@ -224,6 +233,8 @@ def main():
     opts, args, info, cfg, train = plan(sys.argv[1:])
     print(json.dumps(info, indent=2, ensure_ascii=False), flush=True)
     if opts.dry_run:
+        if opts.dry_run_config:
+            snapshot(args, cfg, train, "dry-run", path=opts.dry_run_config)
         return
 
     def managed_run(runtime_args):

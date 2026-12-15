@@ -154,7 +154,9 @@ def run(args):
         resolve_amp_motion_files,
     )
     from graduation.rl.ppo import ppo_update, returns
-    from graduation.sim.himloco import himloco_algorithm_kwargs, himloco_policy_kwargs, make_blind_env
+    from graduation.sim.himloco import (
+        himloco_algorithm_kwargs, himloco_policy_kwargs, himloco_ppo_with_lr_floor, make_blind_env,
+    )
 
     random.seed(args.seed)
     np.random.seed(args.seed)
@@ -219,7 +221,10 @@ def run(args):
                     himloco_algorithm_kwargs(defaults), learning_rate=args.learning_rate, schedule=args.lr_schedule,
                     desired_kl=args.desired_kl, entropy_coef=args.entropy_coef, max_grad_norm=args.max_grad_norm,
                 )
-                alg = HIMPPO(model, device=args.device, **algorithm)
+                ppo_class = HIMPPO
+                if args.lr_schedule == "adaptive" and getattr(args, "override_lr_min", False):
+                    ppo_class = himloco_ppo_with_lr_floor(HIMPPO, args.lr_min)
+                alg = ppo_class(model, device=args.device, **algorithm)
                 alg.init_storage(args.num_envs, args.steps, [obs.shape[1]], [critic_obs.shape[1]], [actions])
         elif args.method == "s-him":
             model = SHIM(width, critic_obs.shape[1], actions, args.normalization, args.history,

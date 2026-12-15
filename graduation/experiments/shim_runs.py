@@ -65,9 +65,15 @@ def inspect_task(args, robot):
     触地复位依赖碰撞体，检查名称存在仍可能漏掉空壳连杆。这里在启动前读原始
     URDF，运行时再与仿真器实际采用的关节顺序核对。
     """
+    from graduation.sim.blind_logic import configure_blind_rewards
+
     if not args.task or f"_{robot}_" not in args.task:
         raise ValueError("Explicit task and matching robot required")
     cfg, train = load_config(args.task, args.num_envs)
+    if getattr(args, "terrain", None) == "flat":
+        cfg.terrain.mesh_type = "plane"
+        cfg.terrain.curriculum = False
+    configure_blind_rewards(cfg, args)
     if cfg.asset.name != robot or args.amp_motions or args.warmstart_teacher:
         raise ValueError("Unverified robot, motion override or teacher")
     if args.amp and (args.amp_motion_set not in {train["amp"]["motion_set"], "go2_procedural_omni", "go2_supermimic_v1"}
@@ -90,6 +96,28 @@ def inspect_task(args, robot):
                 iterations=args.iterations, num_envs=args.num_envs, steps=args.steps,
                 mode="eval" if args.eval else "resume" if args.checkpoint else "fresh",
                 phase=args.rma_phase if args.method == "fully-snn" else None)
+    scales = cfg.rewards.scales
+    adaptive = getattr(cfg.rewards, "terrain_adaptive_lin_vel_z", False)
+    info.update(
+        checkpoint_interval=args.checkpoint_interval,
+        base_height_target=cfg.rewards.base_height_target,
+        actor_observation=dict(frame=cfg.env.num_one_step_observations, stacked=cfg.env.num_observations),
+        reward_scales=dict(diagonal_trot=getattr(scales, "diagonal_trot", 0.0),
+                           stumble=getattr(scales, "stumble", 0.0), lin_vel_z=scales.lin_vel_z),
+        terrain_adaptive_lin_vel_z=adaptive,
+        ppo=dict(learning_rate=args.learning_rate, entropy_coef=args.entropy_coef, schedule=args.lr_schedule,
+                 desired_kl=args.desired_kl, max_lr=args.max_lr, max_grad_norm=args.max_grad_norm,
+                 max_action_std=args.max_action_std,
+                 log_std_lr_scale=args.log_std_lr_scale, separate_grad_clip=args.separate_grad_clip,
+                 actor_weight_decay=args.actor_weight_decay,
+                 lr_min=1e-5 if args.method == "himloco" and not getattr(args, "override_lr_min", False)
+                 else args.lr_min),
+    )
+    if args.method == "s-him":
+        info.update(actor_widths=list(args.actor_widths or train["policy"]["default_actor_widths"]),
+                    estimator_width=args.estimator_width)
+    if adaptive:
+        info["reward_scales"]["lin_vel_z_rough"] = -0.8
     if args.checkpoint:
         import torch
 
@@ -104,13 +132,14 @@ def inspect_task(args, robot):
     return info, cfg, train
 
 
-def snapshot(args, cfg, train, stage):
+def snapshot(args, cfg, train, stage, *, path=None):
     """Persist defaults separately from actual runtime overrides.
 
     --- [教学导读] ---
     记录应用命令行和检查点覆盖后的参数，避免用当前源码替代历史实验设置。
+    预检可将同样的结构写入显式路径，不提前占用正式运行目录。
     """
-    write_json(args.out / "config_resolved.json", dict(
+    write_json(path if path is not None else args.out / "config_resolved.json", dict(
         stage=stage, environment=class_to_dict(cfg), training_defaults=train, arguments=vars(args)))
 
 

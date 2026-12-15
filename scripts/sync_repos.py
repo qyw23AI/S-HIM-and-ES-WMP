@@ -129,6 +129,8 @@ S_HIM_MAPS: tuple[FileMap, ...] = (
             "experiments/blind.py",
             "experiments/shim_runs.py",
             "experiments/shim_reports.py",
+            "evaluation/go2_native_protocol.py",
+            "evaluation/go2_native_replay.py",
             "legacy/__init__.py",
             "legacy/base/s_him_base_config.py",
             "legacy/s_him/__init__.py",
@@ -145,6 +147,7 @@ S_HIM_MAPS: tuple[FileMap, ...] = (
             "scripts/report_shim.py",
             "tests/test_shim_runs.py",
             "scripts/eval_shim_panel.py",
+            "scripts/eval_go2_native.py",
             "scripts/eval_shim_mujoco.py",
             "scripts/eval_shim_stairs.py",
             "scripts/play_shim.py",
@@ -160,6 +163,7 @@ S_HIM_MAPS: tuple[FileMap, ...] = (
             "tests/test_himloco_amp_training.py",
             "tests/test_shim_export.py",
             "tests/test_shim_variants.py",
+            "tests/test_go2_native_protocol.py",
         )
     ),
 )

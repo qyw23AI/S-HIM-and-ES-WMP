@@ -4,8 +4,9 @@ set -euo pipefail
 usage() {
     cat <<'USAGE'
 Usage: run_es_wmp_exp.sh <E1|E2|E3|E3b|E4|E0|E1v2|E2v2|E3v2|E3bv2|E4v2|E0v2|smoke-*>
-       [--teacher FILE] [--out DIR] [--sync-dir DIR] [--seed N] [--total-iterations N]
-       [--resume-auto] [--eval-after] [--sync-interval SEC] [--dry-run] [-- EXTRA_ARGS...]
+       [--teacher FILE] [--category CAT] [--topic TOPIC] [--out DIR] [--sync-dir DIR]
+       [--seed N] [--total-iterations N] [--resume-auto] [--eval-after] [--sync-interval SEC]
+       [--dry-run] [-- EXTRA_ARGS...]
 USAGE
 }
 
@@ -40,13 +41,16 @@ esac
 
 total=
 smoke_args=()
+category=03_baselines
+topic=presets
 if [[ $raw_preset == smoke-* ]]; then
     name=smoke-$name
     total=5
+    category=06_infra_smoke
     smoke_args+=(--num-envs 16 --rollout-steps 20 --bptt-steps 10 --warmup-iterations 2 --dagger-iterations 1 --checkpoint-interval 0 --diagnostics-interval 1 --energy)
 fi
 
-out="$repo/runs/es-wmp-short/$name"
+out=
 teacher=
 sync_dir=
 sync_interval=180
@@ -57,10 +61,12 @@ dry_run=0
 
 while (($#)); do
     case $1 in
-        --teacher|--out|--sync-dir|--seed|--total-iterations|--sync-interval)
+        --teacher|--category|--topic|--out|--sync-dir|--seed|--total-iterations|--sync-interval)
             [[ -n ${2:-} && $2 != --* ]] || die "Missing value for $1"
             case $1 in
                 --teacher) teacher=$2 ;;
+                --category) category=$2 ;;
+                --topic) topic=$2 ;;
                 --out) out=$2 ;;
                 --sync-dir) sync_dir=$2 ;;
                 --seed) seed=$2 ;;
@@ -75,6 +81,10 @@ while (($#)); do
         *) die "Unknown launcher option: $1 (pass training arguments after --)" ;;
     esac
 done
+
+if [[ -z $out ]]; then
+    out="$repo/runs/es_wmp/a1/$category/$topic/$name"
+fi
 
 [[ -z $total || $total =~ ^(0|[1-9][0-9]*)$ ]] || die "--total-iterations must be a nonnegative integer"
 [[ -z $seed || $seed =~ ^[0-9]+$ ]] || die "--seed must be a nonnegative integer"

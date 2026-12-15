@@ -33,6 +33,11 @@ def parse_args(argv=None, *, simulator=True):
     parser.add_argument("--steps", type=int, help="Rollout steps per update or evaluation length")
     parser.add_argument("--seed", type=int)
     parser.add_argument("--terrain", choices=("rough", "flat"), help="Terrain layout (default: rough)")
+    parser.add_argument("--terrain-adaptive-lin-vel-z", action=argparse.BooleanOptionalAction,
+                        help="Relax the vertical velocity penalty only on locally rough ground")
+    parser.add_argument("--diagonal-trot", type=float, help="Override the diagonal support reward weight")
+    parser.add_argument("--stumble", type=float, help="Override the vertical foot contact penalty weight")
+    parser.add_argument("--base-height-target", type=float, help="Override the Go2 base-height reward target in meters")
     parser.add_argument("--cmd-curriculum-init-x", type=float,
                         help="Enable progressive velocity commands with this initial x half-range (m/s)")
     parser.add_argument("--cmd-curriculum-init-y", type=float,
@@ -129,6 +134,8 @@ def parse_args(argv=None, *, simulator=True):
                         help="Entropy regularization coefficient in PPO")
     parser.add_argument("--max-action-std", type=float,
                         help="Optional upper bound on Gaussian action std")
+    parser.add_argument("--no-max-action-std", dest="max_action_std", action="store_const", const=None,
+                        help="Disable the task's Gaussian action std cap")
     parser.add_argument("--swap-temperature", type=float, help="SwAV softmax temperature")
     parser.add_argument("--swap-reduction", choices=("sum", "mean"),
                         help="SwAV cross-entropy reduction across prototypes")
@@ -195,9 +202,14 @@ def parse_args(argv=None, *, simulator=True):
     parser.add_argument("method", nargs="?", choices=("himloco", "ppo-mlp", "fully-snn", "s-him"))
     args, smoke, default_max_x = configure_blind_cli(parser, argv)
     # [教学] 显式调整辅助学习率时，避免续训载入的 Adam 参数组悄悄覆盖新值。
-    args.override_aux_lr = any(
-        token.split("=", 1)[0] == "--aux-learning-rate" for token in (sys.argv[1:] if argv is None else argv)
-    )
+    explicit_flags = {token.split("=", 1)[0] for token in (sys.argv[1:] if argv is None else argv)}
+    args.override_aux_lr = "--aux-learning-rate" in explicit_flags
+    # [教学] 旧 ANN 任务沿用原生下限。只有显式覆盖才接管小批量内部的下限。
+    args.override_lr_min = "--lr-min" in explicit_flags
+    if any(value is not None and not math.isfinite(value) for value in (args.diagonal_trot, args.stumble)):
+        parser.error("Reward overrides must be finite")
+    if args.base_height_target is not None and not 0 < args.base_height_target < math.inf:
+        parser.error("--base-height-target must be positive and finite")
     init_x = args.cmd_curriculum_init_x
     init_y = args.cmd_curriculum_init_y
     max_x = args.cmd_curriculum_max_x
@@ -213,8 +225,10 @@ def parse_args(argv=None, *, simulator=True):
         parser.error("--cmd-curriculum-step must be positive and finite")
     if not 0 < args.cmd_curriculum_threshold <= 1:
         parser.error("--cmd-curriculum-threshold must be in (0, 1]")
-    if not args.lr_min > 0:
-        parser.error("--lr-min must be positive")
+    if not 0 < args.lr_min < math.inf:
+        parser.error("--lr-min must be positive and finite")
+    if args.override_lr_min and args.lr_min > args.max_lr:
+        parser.error("--lr-min cannot exceed --max-lr")
     if not args.max_lr > 0:
         parser.error("--max-lr must be positive")
     if min(args.num_envs, args.steps, args.iterations, args.calibration_interval,
@@ -296,8 +310,10 @@ def parse_args(argv=None, *, simulator=True):
             parser.error("--amp-discr-widths entries must be positive")
         if not 0 <= args.amp_discr_weight_decay < float("inf") or not 0 <= args.amp_logit_reg < float("inf"):
             parser.error("--amp-discr-weight-decay and --amp-logit-reg must be non-negative and finite")
+    if not 0 < args.log_std_lr_scale < math.inf:
+        parser.error("--log-std-lr-scale must be positive and finite")
     if min(args.learning_rate, args.aux_learning_rate, args.desired_kl, args.max_grad_norm,
-           args.log_std_lr_scale, args.swap_temperature) <= 0:
+           args.swap_temperature) <= 0:
         parser.error("learning rates, clip norm, KL target, and temperature must be positive")
     if args.checkpoint_interval < 0 or args.diagnostics_interval < 1:
         parser.error("invalid checkpoint or diagnostics interval")

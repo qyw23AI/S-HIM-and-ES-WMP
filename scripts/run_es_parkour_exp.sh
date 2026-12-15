@@ -36,9 +36,12 @@ esac
 
 total=
 smoke_args=()
+category=03_baselines
+topic=presets
 if [[ $raw_preset == smoke-* ]]; then
     name=smoke-$name
     total=5
+    category=06_infra_smoke
     if ((need_teacher)); then
         smoke_args+=(--num-envs 16 --steps 20 --bptt-steps 10 --warmup-iterations 2 --dagger-iterations 1 --checkpoint-interval 0 --diagnostics-interval 1 --energy)
     else
@@ -46,7 +49,7 @@ if [[ $raw_preset == smoke-* ]]; then
     fi
 fi
 
-out="$repo/runs/es-parkour-short/$name"
+out=
 teacher=
 init_from=
 sync_dir=
@@ -59,11 +62,13 @@ dry_run=0
 
 while (($#)); do
     case $1 in
-        --teacher|--init-from|--out|--sync-dir|--seed|--total-iterations|--sync-interval)
+        --teacher|--init-from|--category|--topic|--out|--sync-dir|--seed|--total-iterations|--sync-interval)
             [[ -n ${2:-} && $2 != --* ]] || die "Missing value for $1"
             case $1 in
                 --teacher) teacher=$2 ;;
                 --init-from) init_from=$2 ;;
+                --category) category=$2 ;;
+                --topic) topic=$2 ;;
                 --out) out=$2 ;;
                 --sync-dir) sync_dir=$2 ;;
                 --seed) seed=$2 ;;
@@ -79,6 +84,10 @@ while (($#)); do
         *) die "Unknown launcher option: $1 (pass benchmark arguments after --)" ;;
     esac
 done
+
+if [[ -z $out ]]; then
+    out="$repo/runs/es_parkour/a1/$category/$topic/$name"
+fi
 
 [[ -z $total || $total =~ ^(0|[1-9][0-9]*)$ ]] || die "--total-iterations must be a nonnegative integer"
 [[ -z $seed || $seed =~ ^[0-9]+$ ]] || die "--seed must be a nonnegative integer"

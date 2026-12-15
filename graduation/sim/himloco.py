@@ -162,6 +162,25 @@ def himloco_algorithm_kwargs(train):
     return {name: train["algorithm"][name] for name in fields}
 
 
+def himloco_ppo_with_lr_floor(base, lr_min):
+    """Apply the requested LR floor at each native adaptive PPO assignment.
+
+    --- [教学导读] ---
+    上游实现逐小批量更新学习率，然后同步给 PPO 优化器和估计器。
+    在赋值时限幅能让同一轮的每个小批量都守住下限，并保留原版 KL 规则。
+    """
+    class PPOWithLRFloor(base):
+        @property
+        def learning_rate(self):
+            return self._learning_rate
+
+        @learning_rate.setter
+        def learning_rate(self, value):
+            self._learning_rate = max(lr_min, value)
+
+    return PPOWithLRFloor
+
+
 def _reward_swing_clearance(self):
     """Single-sided, world-frame swing-foot clearance penalty (zero baseline bias).
 
@@ -468,6 +487,7 @@ def make_blind_env(args):
 
     from graduation.legacy import class_to_dict, load_config
     from graduation.legacy.base.s_him_base_config import SHIMBaseCfg, SHIMBaseCfgPPO
+    from graduation.sim.blind_logic import configure_blind_rewards, diagonal_trot, terrain_adaptive_lin_vel_z
 
     num_envs = getattr(args, "num_envs", None)
     task = getattr(args, "task", None)
@@ -485,6 +505,7 @@ def make_blind_env(args):
     if climb_override is not None:
         legacy.terrain.curriculum_climb_bonus = float(climb_override)
 
+    configure_blind_rewards(legacy, args)
     prepare_blind_asset(legacy)
     cfg = make_env_cfg(legacy, 4, args.device)
     cfg.seed = getattr(args, "seed", defaults["seed"])
@@ -492,11 +513,12 @@ def make_blind_env(args):
     # `_prepare_reward_function()`，届时才按 `dt` 契约注册新奖励项。
     install_swing_clearance_reward(HIMCore, HIMFieldCore)
     if getattr(legacy.rewards.scales, "diagonal_trot", 0.0):
-        from graduation.sim.blind_logic import diagonal_trot
-
         HIMCore._reward_diagonal_trot = diagonal_trot
         HIMFieldCore._reward_diagonal_trot = diagonal_trot
     env = HIMLabEnv(cfg)
+    if getattr(legacy.rewards, "terrain_adaptive_lin_vel_z", False):
+        index = env.core.reward_names.index("lin_vel_z")
+        env.core.reward_functions[index] = MethodType(terrain_adaptive_lin_vel_z, env.core)
     if hasattr(legacy.rewards, "air_time_target"):
         index = env.core.reward_names.index("feet_air_time")
         env.core.reward_functions[index] = MethodType(_reward_a1_air_time, env.core)
